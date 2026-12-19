@@ -503,7 +503,7 @@ export default function App() {
   const allCats      = useMemo(()=>["All",...[...new Set(people.map(p=>p.category))].sort()],[people]);
   const allCountries = useMemo(()=>["All",...[...new Set(people.map(p=>p.country).filter(Boolean))].sort()],[people]);
 
-  const activeEvent = HOME_EVENTS.find(h=>h.id===scope)?.event || null;
+  const activeEvent = null; // sin pestañas: los eventos quedan como grupos internos para el contenido
   const ranked = useMemo(()=>{
     let list = people;
     if (activeEvent) {
@@ -756,33 +756,18 @@ export default function App() {
           )}
         </div>
 
-        {/* TABS: lista general + hasta 3 eventos */}
-        <div style={{maxWidth:672,margin:"0 auto",padding:"2px 16px 6px",display:"flex",gap:6,overflowX:"auto",scrollbarWidth:"none"}}>
-          {[{id:"general",label:"General"},...HOME_EVENTS].map(t=>(
-            <button key={t.id} onClick={()=>{setScope(t.id);listRef.current?.scrollTo({top:0});}}
-              style={{flexShrink:0,padding:"7px 14px",borderRadius:999,border:`1px solid ${scope===t.id?"#09090b":"#e2e8f0"}`,background:scope===t.id?"#09090b":"transparent",color:scope===t.id?"#fff":"#64748b",fontSize:13,fontWeight:600,cursor:"pointer",whiteSpace:"nowrap",transition:"all .15s"}}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        {/* FILTERS (solo en la lista general) */}
+        {/* FILTROS: una sola lista general (sin pestañas de eventos) */}
         <div style={{maxWidth:672,margin:"0 auto",padding:"4px 16px 8px",display:"flex",alignItems:"center",gap:8,minHeight:34}}>
-          {activeEvent ? (
-            <button onClick={()=>setSortOrder(o=>o==="most_voted"?"least_voted":"most_voted")}
-              style={{padding:"4px 6px",borderRadius:"50%",border:"1px solid #e2e8f0",background:"transparent",cursor:"pointer",color:"#94a3b8",flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center"}}>
-              <ArrowUpDown size={12}/>
-            </button>
-          ) : (<>
+          <>
           <button onClick={()=>setSortOrder(o=>o==="most_voted"?"least_voted":"most_voted")}
             style={{padding:"4px 6px",borderRadius:"50%",border:"1px solid #e2e8f0",background:"transparent",cursor:"pointer",color:"#94a3b8",flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",transition:"all .15s"}}>
             <ArrowUpDown size={12}/>
           </button>
-          <FilterPicker label="Category" icon={filterCat==="All"?"🏷":catIcon(filterCat)} value={filterCat} options={allCats}
+          <FilterPicker label="Categoría" icon={filterCat==="All"?"🏷":catIcon(filterCat)} value={filterCat} options={allCats}
             getLabel={(v,wi)=>wi?catIcon(v):v} onSelect={setFilterCat} onClear={()=>setFilterCat("All")} accentColor="#2563eb"
             onOpenChange={v=>{anyPickerOpen.current=v;if(v){setNavHidden(false);clearTimeout(hideTimer.current);}}}/>
           <FilterPicker
-            label="Country"
+            label="País"
             icon={filterCountry==="All" ? "🌐" : <Flag country={filterCountry} size={14}/>}
             value={filterCountry}
             options={allCountries}
@@ -795,10 +780,10 @@ export default function App() {
           {(filterCat!=="All"||filterCountry!=="All") && (
             <button onClick={()=>{setFilterCat("All");setFilterCountry("All");}}
               style={{marginLeft:"auto",fontSize:11,fontWeight:600,color:"#94a3b8",border:"none",background:"transparent",cursor:"pointer",whiteSpace:"nowrap"}}>
-              Clear all
+              Quitar filtros
             </button>
           )}
-          </>)}
+          </>
         </div>
       </div>
 
