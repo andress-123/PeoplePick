@@ -1,34 +1,22 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { ChevronUp, ChevronDown, Search, Plus, X, ArrowUpDown, ArrowUp, CheckCircle2, AlertCircle, Shield, Check, Trash2 } from "lucide-react";
+import { ChevronUp, ChevronDown, Search, Plus, X, ArrowUpDown, ArrowUp, CheckCircle2, AlertCircle, Shield, Check, Trash2, Share2, Download } from "lucide-react";
 import PEOPLE_DATA from "../data/people.json";
-import EVENTS_DATA from "../data/events.json";
 import SEED_VOTES from "../data/seed.json"; // base de arranque simulada (scripts/seed-base.py); se suma a los votos reales
 import { db, auth, googleProvider, firebaseReady } from "./firebase.js";
 import { applyVote, nextValue, VALUE, ANON_LIMIT } from "./voteOps.js";
+import { CATEGORIES, fineCat, catLabel, catIcon, broadFor, countryName, COUNTRY_ES, filtersFromPath, pathForFilters, rankPeople, withVotes, myTop, ALL } from "./ranking.js";
+import { makeTop5Image } from "./top5.js";
+import { CONTACT_EMAIL } from "./site.js";
 import { doc, onSnapshot, collection, query, where, getDocs, getDoc, setDoc, deleteDoc, addDoc, serverTimestamp } from "firebase/firestore";
 import { onAuthStateChanged, signInWithPopup, signInAnonymously, linkWithPopup, signInWithCredential, GoogleAuthProvider, signOut } from "firebase/auth";
 
 // Votos mostrados = base de arranque simulada (data/seed.json) + votos reales de Firestore (stats/votes).
 
-// ── Base de datos v2: lista general + máximo 3 eventos en la portada ──────────
+// ── Base de datos: una sola lista general con filtros de categoría y país ─────
 const BASE_PEOPLE = PEOPLE_DATA.map(p => ({ ...p, noWiki: !p.wiki }));
 const slugify = s => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
 const PERSON_PATH = /^\/p\/([a-z0-9-]{1,80})\/?$/;
 
-// Cambia aquí los eventos de la portada (máximo 3). Los ids están en data/events.json
-const HOME_EVENTS = [
-  { id: "spain-election-29n",      label: "Elecciones 29N" },
-  { id: "laliga-mvp-2026-27",      label: "LaLiga" },
-  { id: "person-of-the-year-2026", label: "Persona del año" },
-].map(h => ({ ...h, event: EVENTS_DATA.find(e => e.id === h.id) })).filter(h => h.event).slice(0, 3);
-
-const CAT_ICON = {
-  Sports:"⚽", Music:"🎵", Science:"🔬", Technology:"💻",
-  Art:"🎨", Cinema:"🎬", Literature:"📚", Politics:"🏛️",
-  Philosophy:"🧠", Activism:"✊", Community:"🌐",
-  TV:"📺", Business:"💼", Internet:"📱", Fashion:"👗", History:"🏛", Religion:"🕊️",
-  Gastronomy:"🍳", Royalty:"👑",
-};
 // Flag usando React directamente con SVG inline via country codes
 // Funciona en todos los sistemas incluyendo Windows
 const FLAG_SVG_URL = (code) =>
@@ -76,10 +64,9 @@ function Flag({ country, size=15 }) {
 }
 
 const flag = c => COUNTRY_ISO[c] ? c : "?";
-const catIcon = c => CAT_ICON[c] || "•";
 
 const padRank   = n => n < 10 ? `0${n}` : `${n}`;
-const fmtFull   = n => n.toLocaleString();
+const fmtFull   = n => n.toLocaleString("es-ES");
 const titleCase = s => s.trim().replace(/\b\w/g, c => c.toUpperCase());
 function lev(a,b){const m=a.length,n=b.length,d=Array.from({length:m+1},(_,i)=>Array.from({length:n+1},(_,j)=>i===0?j:j===0?i:0));for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=a[i-1]===b[j-1]?d[i-1][j-1]:1+Math.min(d[i-1][j],d[i][j-1],d[i-1][j-1]);return d[m][n];}
 const sim=(a,b)=>{const mx=Math.max(a.length,b.length);return mx===0?1:1-lev(a.toLowerCase().trim(),b.toLowerCase().trim())/mx;};
@@ -114,6 +101,40 @@ function usePhoto(name, wiki, lang="en", noWiki=false) {
   return url;
 }
 
+/** Crédito de la foto de Wikipedia (autor · licencia), que exigen sus licencias. */
+const creditCache = {};
+async function photoCreditFor(p) {
+  if (creditCache[p.id] !== undefined) return creditCache[p.id];
+  if (p.noWiki || !p.wiki) return (creditCache[p.id] = null);
+  const lang = p.wikiLang || "en";
+  try {
+    const j = await (await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(p.wiki)}&redirects=1&prop=pageimages&piprop=name&format=json&formatversion=2&origin=*`)).json();
+    const file = j.query?.pages?.[0]?.pageimage;
+    if (!file) return (creditCache[p.id] = null);
+    const info = await (await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&titles=File:${encodeURIComponent(file)}&prop=imageinfo&iiprop=extmetadata&format=json&formatversion=2&origin=*`)).json();
+    const md = info.query?.pages?.[0]?.imageinfo?.[0]?.extmetadata || {};
+    const artist = (md.Artist?.value || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim().slice(0, 60);
+    const lic = (md.LicenseShortName?.value || "").trim();
+    return (creditCache[p.id] = { text: [artist, lic].filter(Boolean).join(" · ") || "Wikimedia Commons", href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file)}` });
+  } catch { return (creditCache[p.id] = null); }
+}
+function usePhotoCredit(p) {
+  const [c, setC] = useState(() => creditCache[p.id] ?? null);
+  useEffect(() => { let dead = false; photoCreditFor(p).then(v => !dead && setC(v)); return () => { dead = true; }; }, [p.id]);
+  return c;
+}
+
+/** URL de la foto de Wikipedia (para la imagen de "Mi top 5"). */
+async function photoUrlFor(p) {
+  if (photoCache[p.name] !== undefined) return photoCache[p.name];
+  if (p.noWiki || !p.wiki) return null;
+  try {
+    const r = await fetch(`https://${p.wikiLang||"en"}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(p.wiki)}&redirects=1&prop=pageimages&pithumbsize=300&format=json&origin=*`);
+    const page = Object.values((await r.json()).query?.pages||{})[0];
+    return (photoCache[p.name] = page?.thumbnail?.source ?? null);
+  } catch { return null; }
+}
+
 // ── Avatar ────────────────────────────────────────────────────────────────────
 const AV_COLORS = ["#dbeafe|#1d4ed8","#f3e8ff|#7c3aed","#dcfce7|#15803d","#fef9c3|#a16207","#fee2e2|#b91c1c","#e0f2fe|#0369a1","#fce7f3|#be185d","#f1f5f9|#475569"];
 function Avatar({ name, wiki, lang, noWiki, size=52 }) {
@@ -129,7 +150,7 @@ function Avatar({ name, wiki, lang, noWiki, size=52 }) {
 }
 
 // ── Filter Picker ─────────────────────────────────────────────────────────────
-function FilterPicker({ label, icon, value, options, getLabel, onSelect, onClear, accentColor, onOpenChange }) {
+function FilterPicker({ label, icon, value, options, getLabel, getName = o => o, onSelect, onClear, accentColor, onOpenChange }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const isActive = value !== "All";
@@ -171,7 +192,7 @@ function FilterPicker({ label, icon, value, options, getLabel, onSelect, onClear
               onMouseEnter={e=>e.currentTarget.style.background="#f8fafc"}
               onMouseLeave={e=>e.currentTarget.style.background=value===o?"#f8fafc":"transparent"}>
               <span style={{fontSize:16,lineHeight:1}}>{getLabel(o,true)}</span>
-              <span>{o}</span>
+              <span>{getName(o)}</span>
               {value===o && <span style={{marginLeft:"auto",color:accentColor,fontSize:12}}>✓</span>}
             </button>
           ))}
@@ -184,6 +205,7 @@ function FilterPicker({ label, icon, value, options, getLabel, onSelect, onClear
 // ── Person Detail Panel ───────────────────────────────────────────────────────
 function DetailPanel({ person, rank, voteState, onVote, onClose, onShare }) {
   const rs = rank ? RANK_STYLE[rank] : undefined;
+  const credit = usePhotoCredit(person);
   return (
     <div style={{position:"fixed",inset:0,zIndex:150,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(0,0,0,0.4)",backdropFilter:"blur(6px)",padding:"0 16px"}}
       onClick={e=>e.target===e.currentTarget&&onClose()}>
@@ -205,17 +227,17 @@ function DetailPanel({ person, rank, voteState, onVote, onClose, onShare }) {
                 ? <span style={{fontSize:13,fontWeight:800,color:rs.color,background:rs.bg,border:`1px solid ${rs.border}`,borderRadius:6,padding:"2px 8px"}}>#{rank}</span>
                 : rank ? <span style={{fontSize:13,fontWeight:700,color:"#94a3b8"}}>#{rank}</span> : null
               }
-              <span style={{fontSize:11,color:"#94a3b8"}}>{catIcon(person.category)} {person.category}</span>
+              <span style={{fontSize:11,color:"#94a3b8"}}>{catIcon(fineCat(person))} {catLabel(fineCat(person))}</span>
             </div>
             <h2 style={{fontSize:22,fontWeight:800,margin:0,letterSpacing:-.5,lineHeight:1.1}}>{person.name}</h2>
-            <p style={{fontSize:13,color:"#64748b",margin:"4px 0 0",display:"flex",alignItems:"center",gap:5}}><Flag country={person.country}/> {person.country}</p>
+            <p style={{fontSize:13,color:"#64748b",margin:"4px 0 0",display:"flex",alignItems:"center",gap:5}}><Flag country={person.country}/> {countryName(person.country)}</p>
           </div>
         </div>
 
         {/* vote score */}
         <div style={{background:"#f8fafc",borderRadius:16,padding:"16px 20px",marginBottom:16}}>
           <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between"}}>
-            <span style={{fontSize:13,color:"#64748b",fontWeight:500}}>Votos totales</span>
+            <span style={{fontSize:13,color:"#64748b",fontWeight:500}}>Votos</span>
             <span style={{fontSize:28,fontWeight:800,letterSpacing:-1,color:"#09090b"}}>{fmtFull(person.votes)}</span>
           </div>
         </div>
@@ -231,9 +253,10 @@ function DetailPanel({ person, rank, voteState, onVote, onClose, onShare }) {
             <ChevronDown size={20}/> Bajar
           </button>
         </div>
-        <p style={{textAlign:"center",fontSize:12,color:"#94a3b8",margin:"14px 0 0"}}>Un voto por persona.{" "}
+        <p style={{textAlign:"center",fontSize:12,color:"#94a3b8",margin:"14px 0 0"}}>Un voto por persona. Puedes cambiarlo cuando quieras.{" "}
           <button onClick={onShare} style={{border:"none",background:"none",color:"#2563eb",fontWeight:600,fontSize:12,cursor:"pointer",padding:0}}>Copiar enlace</button>
         </p>
+        {credit && <p style={{textAlign:"center",fontSize:10,color:"#cbd5e1",margin:"10px 0 0"}}>Foto: <a href={credit.href} target="_blank" rel="noopener noreferrer" style={{color:"#cbd5e1"}}>{credit.text}</a></p>}
       </div>
     </div>
   );
@@ -273,9 +296,9 @@ function Row({ person, rank, voteState, pulse, onVote, highlighted, onTap }) {
       <div style={{flex:1,minWidth:0,paddingRight:8}}>
         <p style={{fontSize:13,fontWeight:700,color:"#09090b",margin:0,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",lineHeight:1.25}}>{person.name}</p>
         <p style={{fontSize:11,fontWeight:500,color:"#6b7280",margin:"5px 0 0",display:"flex",alignItems:"center",gap:5,lineHeight:1}}>
-          <span>{catIcon(person.category)} {person.category}</span>
+          <span>{catIcon(fineCat(person))} {catLabel(fineCat(person))}</span>
           <span style={{opacity:.35}}>·</span>
-          <span style={{display:"flex",alignItems:"center",gap:3}}><Flag country={person.country}/> {person.country}</span>
+          <span style={{display:"flex",alignItems:"center",gap:3}}><Flag country={person.country}/> {countryName(person.country)}</span>
         </p>
       </div>
 
@@ -301,14 +324,13 @@ function Row({ person, rank, voteState, pulse, onVote, highlighted, onTap }) {
 
 
 
-const CATS = ["Sports","Music","Cinema","TV","Politics","Business","Technology","Science","Internet","Art","Fashion","Literature","Philosophy","History","Religion","Activism","Gastronomy","Royalty"];
-const COUNTRIES = ["Argentina","Australia","Austria","Belgium","Brazil","Canada","Chile","China","Colombia","Cuba","Czech Republic","Denmark","Egypt","Finland","France","Germany","Greece","Hungary","India","Ireland","Israel","Italy","Japan","Mexico","Netherlands","Norway","Pakistan","Peru","Poland","Portugal","Russia","Serbia","South Africa","Spain","Sweden","Switzerland","Turkey","UK","Ukraine","USA","Venezuela"];
+const COUNTRIES = Object.keys(COUNTRY_ES).sort((a,b)=>countryName(a).localeCompare(countryName(b),"es"));
 
 function AdminPanel({ people, pending, onClose, onAdd, onDelete, onReject }) {
   const [tab, setTab]       = useState("people"); // "people" | "add" | "pending"
   const [name, setName]     = useState("");
-  const [cat, setCat]       = useState("Sports");
-  const [country, setCountry] = useState("USA");
+  const [cat, setCat]       = useState("futbol");
+  const [country, setCountry] = useState("Spain");
   const [msg, setMsg]       = useState("");
   const [search, setSearch] = useState("");
 
@@ -320,7 +342,7 @@ function AdminPanel({ people, pending, onClose, onAdd, onDelete, onReject }) {
     setTimeout(()=>setMsg(""), 2500);
   };
 
-  const approve = p => { onAdd(p.name, CATS.includes(p.category)?p.category:"Sports", p.country||"Spain"); onReject(p.id); };
+  const approve = p => { onAdd(p.name, fineCat({category:p.category,tags:[]}), p.country||"Spain"); onReject(p.id); };
 
   const filteredPeople = people
     .filter(p => !search.trim() || p.name.toLowerCase().includes(search.toLowerCase()))
@@ -380,7 +402,7 @@ function AdminPanel({ people, pending, onClose, onAdd, onDelete, onReject }) {
                     <span style={{fontSize:12,fontWeight:700,color:"#94a3b8",width:24,flexShrink:0}}>#{i+1}</span>
                     <div style={{flex:1,minWidth:0}}>
                       <p style={{fontWeight:600,fontSize:13,margin:0,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{p.name}</p>
-                      <p style={{fontSize:11,color:"#94a3b8",margin:"2px 0 0"}}>{catIcon(p.category)} {p.category} · <Flag country={p.country} size={11}/> {p.country}</p>
+                      <p style={{fontSize:11,color:"#94a3b8",margin:"2px 0 0"}}>{catIcon(fineCat(p))} {catLabel(fineCat(p))} · <Flag country={p.country} size={11}/> {countryName(p.country)}</p>
                     </div>
                     <span style={{fontSize:12,fontWeight:700,color:"#64748b",flexShrink:0}}>{fmtFull(p.votes)}</span>
                     <button
@@ -409,14 +431,14 @@ function AdminPanel({ people, pending, onClose, onAdd, onDelete, onReject }) {
                 <label style={{fontSize:11,fontWeight:700,color:"#94a3b8",textTransform:"uppercase",letterSpacing:".5px",display:"block",marginBottom:6}}>Categoría</label>
                 <select value={cat} onChange={e=>setCat(e.target.value)}
                   style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:12,padding:"10px 14px",fontSize:13,outline:"none",background:"#f8fafc",boxSizing:"border-box"}}>
-                  {CATS.map(c=><option key={c}>{c}</option>)}
+                  {CATEGORIES.map(c=><option key={c.slug} value={c.slug}>{c.label}</option>)}
                 </select>
               </div>
               <div>
                 <label style={{fontSize:11,fontWeight:700,color:"#94a3b8",textTransform:"uppercase",letterSpacing:".5px",display:"block",marginBottom:6}}>País</label>
                 <select value={country} onChange={e=>setCountry(e.target.value)}
                   style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:12,padding:"10px 14px",fontSize:13,outline:"none",background:"#f8fafc",boxSizing:"border-box"}}>
-                  {COUNTRIES.map(c=><option key={c}>{c}</option>)}
+                  {COUNTRIES.map(c=><option key={c} value={c}>{countryName(c)}</option>)}
                 </select>
               </div>
               <button onClick={add} disabled={!name.trim()}
@@ -439,7 +461,7 @@ function AdminPanel({ people, pending, onClose, onAdd, onDelete, onReject }) {
                     <div key={p.id} style={{display:"flex",alignItems:"center",gap:10,background:"#f8fafc",borderRadius:14,padding:"12px 16px"}}>
                       <div style={{flex:1,minWidth:0}}>
                         <p style={{fontWeight:700,fontSize:13,margin:0}}>{p.name}</p>
-                        <p style={{fontSize:11,color:"#94a3b8",margin:"2px 0 0"}}>{catIcon(p.category)} {p.category} · <Flag country={p.country} size={11}/> {p.country}</p>
+                        <p style={{fontSize:11,color:"#94a3b8",margin:"2px 0 0"}}>{catIcon(fineCat(p))} {catLabel(fineCat(p))} · <Flag country={p.country} size={11}/> {countryName(p.country)}</p>
                       </div>
                       <button onClick={()=>approve(p)} style={{display:"flex",alignItems:"center",gap:4,background:"#f0fdf4",color:"#15803d",border:"1px solid #bbf7d0",borderRadius:10,padding:"6px 12px",fontSize:12,fontWeight:700,cursor:"pointer"}}>
                         <Check size={12}/>Aprobar
@@ -468,26 +490,27 @@ export default function App() {
   const [loginOpen,     setLoginOpen]     = useState(false); // false | "limit" | "suggest"
   const [myCount,       setMyCount]       = useState(0);     // personas votadas por esta sesión
   const [toast,         setToast]         = useState("");
-  const people = useMemo(()=>[...BASE_PEOPLE, ...extra]
-    .filter(p=>!hidden[p.id])
-    .map(p=>({...p, votes: (SEED_VOTES[p.id] || 0) + (counts[p.id] || 0)})), [extra, hidden, counts]);
-  const [scope,         setScope]         = useState("general"); // "general" o id de evento
-  const vkey = id => id; // los eventos usan los mismos votos que la lista general
+  const people = useMemo(()=>withVotes([...BASE_PEOPLE, ...extra].filter(p=>!hidden[p.id]), SEED_VOTES, counts), [extra, hidden, counts]);
+  const vkey = id => id;
+  const initialFilters = useMemo(()=>filtersFromPath(typeof window!=="undefined"?window.location.pathname:"/", [...new Set(PEOPLE_DATA.map(p=>p.country))]),[]);
   const [votes,         setVotes]         = useState({});
   const [pulse,         setPulse]         = useState({});
-  const [filterCat,     setFilterCat]     = useState("All");
-  const [filterCountry, setFilterCountry] = useState("All");
+  const [filterCat,     setFilterCat]     = useState(initialFilters.cat);
+  const [filterCountry, setFilterCountry] = useState(initialFilters.country);
   const [sortOrder,     setSortOrder]     = useState("most_voted");
   const [isSearch,      setIsSearch]      = useState(false);
   const [searchQ,       setSearchQ]       = useState("");
   const [hlId,          setHlId]          = useState(null);
   const [suggest,       setSuggest]       = useState(false);
   const [sugName,       setSugName]       = useState("");
-  const [sugCat,        setSugCat]        = useState("Community");
+  const [sugCat,        setSugCat]        = useState("otros");
   const [dupWarn,       setDupWarn]       = useState(null);
   const [sugDone,       setSugDone]       = useState(false);
   const [detailPerson,  setDetailPerson]  = useState(null);
   const [adminOpen,     setAdminOpen]     = useState(false);
+  const [infoOpen,      setInfoOpen]      = useState(false);
+  const [top5,          setTop5]          = useState(null); // { url, blob } de la imagen "Mi top 5"
+  const [top5Busy,      setTop5Busy]      = useState(false);
   const [scrollTop,     setScrollTop]     = useState(0);
   const [showUp,        setShowUp]        = useState(false);
   const [navHidden,     setNavHidden]     = useState(false);
@@ -500,26 +523,17 @@ export default function App() {
   const HEADER_H   = 166;
   const containerH = typeof window !== "undefined" ? window.innerHeight - HEADER_H : 500;
 
-  const allCats      = useMemo(()=>["All",...[...new Set(people.map(p=>p.category))].sort()],[people]);
-  const allCountries = useMemo(()=>["All",...[...new Set(people.map(p=>p.country).filter(Boolean))].sort()],[people]);
+  const allCats      = useMemo(()=>{ const used=new Set(people.map(fineCat)); return [ALL,...CATEGORIES.map(c=>c.slug).filter(s=>used.has(s))]; },[people]);
+  const allCountries = useMemo(()=>[ALL,...[...new Set(people.map(p=>p.country).filter(Boolean))].sort((a,b)=>countryName(a).localeCompare(countryName(b),"es"))],[people]);
 
-  const activeEvent = null; // sin pestañas: los eventos quedan como grupos internos para el contenido
-  const ranked = useMemo(()=>{
-    let list = people;
-    if (activeEvent) {
-      const byId = Object.fromEntries(people.map(p=>[p.id,p]));
-      list = activeEvent.people.map(id=>byId[id]).filter(Boolean); // mismos votos que en General
-    } else {
-      if (filterCat     !== "All") list = list.filter(p=>p.category===filterCat);
-      if (filterCountry !== "All") list = list.filter(p=>p.country===filterCountry);
-    }
-    list = [...list].sort((a,b)=>sortOrder==="most_voted"?b.votes-a.votes:a.votes-b.votes);
-    // Empates: se numeran en orden (01, 02, 03…) y sin medalla, para no dar oros repetidos.
-    return list.map((p,i)=>{
-      const tied = (i>0 && p.votes===list[i-1].votes) || (i<list.length-1 && p.votes===list[i+1].votes);
-      return {...p, rank:i+1, tied};
-    });
-  },[people,filterCat,filterCountry,sortOrder,activeEvent]);
+  const ranked = useMemo(()=>rankPeople(people,{cat:filterCat,country:filterCountry,order:sortOrder}),[people,filterCat,filterCountry,sortOrder]);
+
+  // Cada combinación de filtros tiene su dirección: /futbol, /futbol/espana, /todos/espana
+  useEffect(()=>{
+    if (window.location.pathname.startsWith("/p/")) return;
+    const path = pathForFilters({cat:filterCat,country:filterCountry});
+    if (window.location.pathname !== path) window.history.replaceState(null,"",path);
+  },[filterCat,filterCountry]);
 
   const searchRes = useMemo(()=>{
     if(!searchQ.trim()) return [];
@@ -548,6 +562,29 @@ export default function App() {
   const pendingVote = useRef(null);
   const toastTimer = useRef(null);
   const showToast = useCallback(msg=>{ setToast(msg); clearTimeout(toastTimer.current); toastTimer.current=setTimeout(()=>setToast(""),3200); },[]);
+
+  // ── "Mi top 5": imagen vertical para compartir ─────────────────────────
+  const myTopList = useMemo(()=>myTop(people, votes),[people,votes]);
+  const openTop5 = useCallback(async()=>{
+    if(top5Busy || myTopList.length===0) return;
+    setTop5Busy(true);
+    try {
+      const host = window.location.host.replace(/^www\./,"");
+      let blob;
+      try { blob = await makeTop5Image(myTopList, photoUrlFor, host, photoCreditFor); }
+      catch { blob = await makeTop5Image(myTopList, async()=>null, host); } // si alguna foto no deja exportar, sin fotos
+      if(!blob) throw new Error("sin imagen");
+      setTop5(prev=>{ if(prev) URL.revokeObjectURL(prev.url); return { blob, url: URL.createObjectURL(blob) }; });
+    } catch { showToast("No se pudo crear la imagen."); }
+    finally { setTop5Busy(false); }
+  },[myTopList,top5Busy,showToast]);
+  const shareTop5 = useCallback(async()=>{
+    if(!top5) return;
+    const file = new File([top5.blob], "mi-top-5-peoplepick.png", { type:"image/png" });
+    const text = `Mi top 5 en PeoplePick. ¿Y el tuyo? ${window.location.origin}`;
+    if(navigator.canShare?.({files:[file]})){ try { await navigator.share({files:[file], text}); } catch {} return; }
+    const a=document.createElement("a"); a.href=top5.url; a.download=file.name; a.click();
+  },[top5]);
 
   useEffect(()=>{
     if(!firebaseReady) return;
@@ -653,7 +690,7 @@ export default function App() {
     const id=slugify(name); if(!id) return;
     if(hidden[id]) setDoc(doc(db,"config","people"),{hidden:{[id]:false}},{merge:true}).catch(()=>{});
     if(BASE_PEOPLE.some(p=>p.id===id)) return;
-    setDoc(doc(db,"extraPeople",id),{name,category:cat,country:country||"—",sub:"",tags:[],at:serverTimestamp()})
+    setDoc(doc(db,"extraPeople",id),{name,category:broadFor(cat),cat,country:country||"—",sub:"",tags:[],at:serverTimestamp()})
       .catch(()=>showToast("No se pudo añadir."));
   },[hidden,showToast]);
 
@@ -670,12 +707,12 @@ export default function App() {
     const m = window.location.pathname.match(PERSON_PATH);
     if(!m){ openedFromUrl.current=true; return; }
     const p = ranked.find(x=>x.id===m[1]);
-    if(!p){ if(!firebaseReady || Object.keys(counts).length) { openedFromUrl.current=true; window.history.replaceState(null,"","/"); } return; }
+    if(!p){ if(!firebaseReady || Object.keys(counts).length) { openedFromUrl.current=true; window.history.replaceState(null,"",pathForFilters({cat:filterCat,country:filterCountry})); } return; }
     openedFromUrl.current=true;
     setTimeout(()=>{ scrollToItem(p.id); setDetailPerson({...p}); },300);
   },[ranked,counts,scrollToItem]);
   const openPerson = useCallback(p=>{ setDetailPerson(p); window.history.replaceState(null,"",`/p/${p.id}`); },[]);
-  const closePerson = useCallback(()=>{ setDetailPerson(null); window.history.replaceState(null,"","/"); },[]);
+  const closePerson = useCallback(()=>{ setDetailPerson(null); window.history.replaceState(null,"",pathForFilters({cat:filterCat,country:filterCountry})); },[filterCat,filterCountry]);
 
   const handleScroll = useCallback(e=>{
     const y=e.currentTarget.scrollTop;
@@ -730,7 +767,7 @@ export default function App() {
             ):(
               <div style={{display:"flex",alignItems:"center",width:"100%",gap:10}}>
                 <div style={{width:10,height:10,borderRadius:"50%",background:"#2563eb",flexShrink:0}}/>
-                <input ref={searchRef} type="text" placeholder="Search..." value={searchQ} onChange={e=>setSearchQ(e.target.value)}
+                <input ref={searchRef} type="text" placeholder="Buscar persona…" value={searchQ} onChange={e=>setSearchQ(e.target.value)}
                   style={{flex:1,fontSize:15,fontWeight:500,border:"none",outline:"none",background:"transparent",color:"#09090b"}}/>
                 <button onClick={()=>{setIsSearch(false);setSearchQ("");}} style={{padding:9,borderRadius:"50%",border:"none",background:"transparent",cursor:"pointer",color:"#94a3b8",display:"flex"}}><X size={16}/></button>
               </div>
@@ -741,10 +778,10 @@ export default function App() {
           {isSearch && searchQ.trim() && (
             <div className="fu" style={{marginTop:6,background:"#fff",border:"1px solid #e2e8f0",borderRadius:16,overflow:"hidden",boxShadow:"0 8px 32px rgba(0,0,0,0.1)"}}>
               {searchRes.length>0 ? searchRes.map(p=>(
-                <button key={p.id} onClick={()=>{setIsSearch(false);setSearchQ("");if(scope!=="general"){setScope("general");setTimeout(()=>scrollRef.current(p.id),80);}else scrollToItem(p.id);}}
+                <button key={p.id} onClick={()=>{setIsSearch(false);setSearchQ("");if(filterCat!==ALL||filterCountry!==ALL){setFilterCat(ALL);setFilterCountry(ALL);setTimeout(()=>scrollRef.current(p.id),80);}else scrollToItem(p.id);}}
                   style={{width:"100%",textAlign:"left",padding:"12px 18px",border:"none",borderBottom:"1px solid #f8fafc",background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
                   <span style={{fontWeight:600,fontSize:14}}>{p.name}</span>
-                  <span style={{fontSize:12,fontWeight:700,color:"#2563eb"}}>Go →</span>
+                  <span style={{fontSize:12,fontWeight:700,color:"#2563eb"}}>Ver →</span>
                 </button>
               )):(
                 <div style={{padding:"16px 20px",textAlign:"center"}}>
@@ -763,15 +800,16 @@ export default function App() {
             style={{padding:"4px 6px",borderRadius:"50%",border:"1px solid #e2e8f0",background:"transparent",cursor:"pointer",color:"#94a3b8",flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",transition:"all .15s"}}>
             <ArrowUpDown size={12}/>
           </button>
-          <FilterPicker label="Categoría" icon={filterCat==="All"?"🏷":catIcon(filterCat)} value={filterCat} options={allCats}
-            getLabel={(v,wi)=>wi?catIcon(v):v} onSelect={setFilterCat} onClear={()=>setFilterCat("All")} accentColor="#2563eb"
+          <FilterPicker label="Categoría" icon={filterCat===ALL?"🏷":catIcon(filterCat)} value={filterCat} options={allCats}
+            getLabel={(v,wi)=>wi?catIcon(v):catLabel(v)} getName={catLabel} onSelect={setFilterCat} onClear={()=>setFilterCat("All")} accentColor="#2563eb"
             onOpenChange={v=>{anyPickerOpen.current=v;if(v){setNavHidden(false);clearTimeout(hideTimer.current);}}}/>
           <FilterPicker
             label="País"
             icon={filterCountry==="All" ? "🌐" : <Flag country={filterCountry} size={14}/>}
             value={filterCountry}
             options={allCountries}
-            getLabel={(v,wi) => wi ? <Flag country={v} size={14}/> : v}
+            getLabel={(v,wi) => wi ? <Flag country={v} size={14}/> : countryName(v)}
+            getName={countryName}
             onSelect={setFilterCountry}
             onClear={()=>setFilterCountry("All")}
             accentColor="#2563eb"
@@ -796,8 +834,8 @@ export default function App() {
               <div style={{fontSize:48,marginBottom:16}}>🔍</div>
               <h3 style={{fontSize:18,fontWeight:700,margin:"0 0 8px",color:"#09090b"}}>Sin resultados</h3>
               <p style={{fontSize:14,color:"#94a3b8",marginBottom:24,lineHeight:1.6}}>
-                No hay nadie con{filterCat!=="All"?` categoría "${filterCat}"`:""}
-                {filterCountry!=="All"?` de ${filterCountry}`:""}.<br/>
+                No hay nadie{filterCat!==ALL?` en ${catLabel(filterCat)}`:""}
+                {filterCountry!==ALL?` de ${countryName(filterCountry)}`:""}.<br/>
                 ¿Conoces a alguien que debería estar aquí?
               </p>
               <button onClick={()=>setSuggest(true)}
@@ -838,7 +876,10 @@ export default function App() {
 
       {/* ── FOOTER ── */}
       <div style={{position:"fixed",bottom:0,left:0,right:0,zIndex:90,height:36,display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 20px",borderTop:"1px solid #f1f5f9",background:"rgba(255,255,255,0.9)",backdropFilter:"blur(12px)",WebkitBackdropFilter:"blur(12px)"}}>
-        <span style={{fontSize:11,color:"#c4c9d4",fontWeight:400}}>© 2025 Andrés Mateos</span>
+        <div style={{display:"flex",alignItems:"center",gap:10}}>
+          <span style={{fontSize:11,color:"#c4c9d4",fontWeight:400}}>© 2026 PeoplePick</span>
+          <button onClick={()=>setInfoOpen(true)} style={{fontSize:11,color:"#94a3b8",fontWeight:600,border:"none",background:"transparent",cursor:"pointer",padding:"4px 0"}}>Cómo funciona</button>
+        </div>
         <div style={{display:"flex",alignItems:"center",gap:14}}>
         {user?.isAnonymous && firebaseReady && (
           <button onClick={()=>setLoginOpen("save")} style={{fontSize:11,color:"#c4c9d4",fontWeight:500,border:"none",background:"transparent",cursor:"pointer",padding:"4px 0"}}>
@@ -901,9 +942,9 @@ export default function App() {
                   style={{width:"100%",fontSize:20,fontWeight:600,border:"none",borderBottom:"2px solid #e2e8f0",padding:"10px 0",outline:"none",marginBottom:16,background:"transparent",boxSizing:"border-box"}}/>
                 {dupWarn && <div style={{display:"flex",gap:8,background:"#fef2f2",color:"#dc2626",padding:"10px 14px",borderRadius:12,fontSize:13,marginBottom:14}}><AlertCircle size={15} style={{flexShrink:0,marginTop:2}}/><div><b>Ya existe</b> — "{dupWarn}" ya está en el ranking.</div></div>}
                 <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:20}}>
-                  {["Community",...CATS].map(c=>(
+                  {CATEGORIES.map(({slug:c,label,icon})=>(
                     <button key={c} onClick={()=>setSugCat(c)} style={{padding:"5px 12px",borderRadius:999,fontSize:12,fontWeight:600,border:"none",cursor:"pointer",background:sugCat===c?"#2563eb":"#f1f5f9",color:sugCat===c?"#fff":"#64748b",transition:"all .12s"}}>
-                      {catIcon(c)} {c}
+                      {icon} {label}
                     </button>
                   ))}
                 </div>
@@ -930,6 +971,52 @@ export default function App() {
               Continuar con Google
             </button>
             <button onClick={()=>{setLoginOpen(false);pendingVote.current=null;}} style={{width:"100%",marginTop:10,padding:"10px 0",border:"none",background:"transparent",color:"#94a3b8",fontSize:13,fontWeight:600,cursor:"pointer"}}>Ahora no</button>
+          </div>
+        </div>
+      )}
+
+      {/* ── MI TOP 5 ── */}
+      {myTopList.length>=3 && !top5 && (
+        <button onClick={openTop5} disabled={top5Busy}
+          style={{position:"fixed",left:16,bottom:52,zIndex:95,display:"flex",alignItems:"center",gap:8,padding:"10px 16px",borderRadius:999,border:"none",background:"#2563eb",color:"#fff",fontSize:13,fontWeight:700,cursor:top5Busy?"wait":"pointer",boxShadow:"0 6px 24px #2563eb55"}}>
+          <Share2 size={15}/> {top5Busy ? "Creando…" : "Comparte tu top 5"}
+        </button>
+      )}
+      {top5 && (
+        <div style={{position:"fixed",inset:0,zIndex:170,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(0,0,0,0.45)",backdropFilter:"blur(6px)",padding:16}} onClick={e=>e.target===e.currentTarget&&setTop5(null)}>
+          <div className="fu" style={{background:"#fff",borderRadius:24,padding:20,width:"100%",maxWidth:360,boxShadow:"0 8px 40px rgba(0,0,0,0.18)"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
+              <h2 style={{fontSize:18,fontWeight:800,margin:0}}>Tu top 5</h2>
+              <button onClick={()=>setTop5(null)} style={{padding:8,borderRadius:"50%",border:"none",background:"#f8fafc",cursor:"pointer",display:"flex"}}><X size={16} style={{color:"#94a3b8"}}/></button>
+            </div>
+            <img src={top5.url} alt="Imagen de tu top 5" style={{width:"100%",aspectRatio:"9/16",objectFit:"cover",borderRadius:16,border:"1px solid #e2e8f0",display:"block",maxHeight:"58vh"}}/>
+            <div style={{display:"flex",gap:10,marginTop:14}}>
+              <button onClick={shareTop5} style={{flex:1,padding:"12px 0",borderRadius:999,border:"none",background:"#2563eb",color:"#fff",fontWeight:700,fontSize:14,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}><Share2 size={15}/> Compartir</button>
+              <a href={top5.url} download="mi-top-5-peoplepick.png" style={{flex:1,padding:"12px 0",borderRadius:999,border:"1px solid #e2e8f0",color:"#09090b",fontWeight:700,fontSize:14,textDecoration:"none",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}><Download size={15}/> Descargar</a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── CÓMO FUNCIONA ── */}
+      {infoOpen && (
+        <div style={{position:"fixed",inset:0,zIndex:170,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(0,0,0,0.3)",backdropFilter:"blur(4px)",padding:16}} onClick={e=>e.target===e.currentTarget&&setInfoOpen(false)}>
+          <div className="fu" style={{background:"#fff",borderRadius:24,padding:28,width:"100%",maxWidth:420,boxShadow:"0 8px 40px rgba(0,0,0,0.12)",maxHeight:"85vh",overflowY:"auto"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
+              <h2 style={{fontSize:20,fontWeight:800,margin:0,letterSpacing:-.4}}>Cómo funciona</h2>
+              <button onClick={()=>setInfoOpen(false)} style={{padding:8,borderRadius:"50%",border:"none",background:"#f8fafc",cursor:"pointer",display:"flex"}}><X size={16} style={{color:"#94a3b8"}}/></button>
+            </div>
+            <ul style={{margin:0,padding:"0 0 0 18px",color:"#334155",fontSize:14,lineHeight:1.55,display:"flex",flexDirection:"column",gap:10}}>
+              <li style={{listStyle:"disc",background:"none"}}>Tienes un voto por persona: a favor o en contra. Puedes cambiarlo o quitarlo cuando quieras.</li>
+              <li style={{listStyle:"disc",background:"none"}}>Los {ANON_LIMIT} primeros votos no necesitan cuenta. Para seguir, entras con Google. Nadie ve a quién votas.</li>
+              <li style={{listStyle:"disc",background:"none"}}>El ranking parte de una estimación inicial de votos que se va diluyendo con los votos de la gente.</li>
+              <li style={{listStyle:"disc",background:"none"}}>¿Echas de menos a alguien? Sugiérelo con el botón +.</li>
+              <li style={{listStyle:"disc",background:"none"}}>¿Apareces aquí y prefieres no estar? {CONTACT_EMAIL ? <>Escríbenos a <a href={`mailto:${CONTACT_EMAIL}`} style={{color:"#2563eb"}}>{CONTACT_EMAIL}</a></> : "Escríbenos"} y te quitamos.</li>
+            </ul>
+            <p style={{margin:"20px 0 0",fontSize:12,color:"#94a3b8",display:"flex",gap:14}}>
+              <a href="/aviso-legal.html" style={{color:"#64748b"}}>Aviso legal</a>
+              <a href="/privacidad.html" style={{color:"#64748b"}}>Privacidad</a>
+            </p>
           </div>
         </div>
       )}
