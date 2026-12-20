@@ -1,0 +1,206 @@
+// Vídeos verticales (1080×1920, 30 fps) hechos con los elementos de la web:
+// la tarjeta de lista, sus filas, el puesto y las flechas verde/roja.
+// Cada fotograma se dibuja con satori + resvg y ffmpeg lo convierte en MP4.
+import satori from "satori";
+import { Resvg } from "@resvg/resvg-js";
+import { spawn } from "node:child_process";
+import { FONTS, flagDataUri, initials } from "../card.js";
+import { catLabel, countryName, fineCat, ALL } from "../../src/ranking.js";
+
+export const W = 1080, H = 1920, FPS = 30;
+const BLUE = "#2563eb", INK = "#09090b", MUTED = "#64748b", LINE = "#eef2f7", UP = "#16a34a", DOWN = "#dc2626";
+const MEDAL = { 1: "#f59e0b", 2: "#94a3b8", 3: "#c2763b" };
+
+// ── utilidades de animación ──────────────────────────────────────────────────
+const clamp = x => Math.max(0, Math.min(1, x));
+const prog = (t, a, b) => clamp((t - a) / (b - a));                       // 0→1 entre a y b (segundos)
+const easeOut = x => 1 - Math.pow(1 - x, 3);
+const easeInOut = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const back = x => { const c = 1.6; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const lerp = (a, b, x) => a + (b - a) * x;
+
+const h = (type, style, children) => ({ type, props: { style: { display: "flex", ...style }, children } });
+const clean = n => n.replace(/\s*\(.*?\)/g, "");
+
+// ── piezas ───────────────────────────────────────────────────────────────────
+function avatar(person, photo, size) {
+  return photo
+    ? { type: "img", props: { src: photo.dataUri, width: size, height: size, style: { width: size, height: size, borderRadius: size / 2, objectFit: "cover" } } }
+    : h("div", { width: size, height: size, borderRadius: size / 2, background: "#dbeafe", color: "#1d4ed8", alignItems: "center", justifyContent: "center", fontSize: size * 0.34, fontWeight: 800 }, initials(clean(person.name)));
+}
+
+function rankBadge(rank) {
+  const c = MEDAL[rank];
+  return c
+    ? h("div", { width: 64, height: 64, borderRadius: 32, background: c, color: "#fff", alignItems: "center", justifyContent: "center", fontSize: 32, fontWeight: 800 }, String(rank))
+    : h("div", { width: 64, justifyContent: "center", fontSize: 32, fontWeight: 700, color: "#94a3b8" }, String(rank).padStart(2, "0"));
+}
+
+function arrow(dir, size, color) {
+  // chevron, como en la web
+  const d = dir === "up" ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6";
+  return { type: "svg", props: { width: size, height: size, viewBox: "0 0 24 24", children: [{ type: "path", props: { d, fill: "none", stroke: color, "stroke-width": 3, "stroke-linecap": "round", "stroke-linejoin": "round" } }] } };
+}
+
+const ROW_H = 164;
+function row(person, photo, rank, { mark = null, markAmt = 0, glow = 0 } = {}) {
+  const flag = flagDataUri(person.country);
+  // fondo opaco (las filas se cruzan al adelantar): del blanco al verde o rojo suave
+  const mix = (c, a) => `rgb(${c.map(v => Math.round(255 + (v - 255) * a)).join(",")})`;
+  const tint = mark === "up" ? mix([236, 253, 243], glow) : mark === "down" ? mix([254, 242, 242], glow) : "#ffffff";
+  const markColor = mark === "up" ? UP : DOWN;
+  return h("div", { width: "100%", height: ROW_H, alignItems: "center", padding: "0 28px", background: tint, borderBottom: `2px solid ${LINE}` }, [
+    rankBadge(rank),
+    h("div", { marginLeft: 24, marginRight: 24 }, [avatar(person, photo, 116)]),
+    h("div", { flexDirection: "column", flex: 1, minWidth: 0 }, [
+      h("div", { fontSize: clean(person.name).length > 17 ? 38 : 46, fontWeight: 800, color: INK, letterSpacing: -1, lineHeight: 1.1 }, clean(person.name)),
+      h("div", { marginTop: 10, alignItems: "center", gap: 10, fontSize: 27, fontWeight: 500, color: "#6b7280" }, [
+        h("div", {}, catLabel(fineCat(person))),
+        h("div", { opacity: .35 }, "·"),
+        ...(flag ? [{ type: "img", props: { src: flag, width: 33, height: 22, style: { borderRadius: 3 } } }] : []),
+        h("div", {}, countryName(person.country)),
+      ]),
+    ]),
+    h("div", { width: 76, height: 76, borderRadius: 22, alignItems: "center", justifyContent: "center",
+      border: `3px solid ${mark ? markColor : "#e2e8f0"}`, background: mark ? (mark === "up" ? "#f0fdf4" : "#fef2f2") : "#fff",
+      opacity: mark ? 0.35 + 0.65 * markAmt : 1 }, [arrow(mark || "up", 44, mark ? markColor : "#cbd5e1")]),
+  ]);
+}
+
+const brand = () => h("div", { alignItems: "center", gap: 16 }, [
+  h("div", { width: 24, height: 24, borderRadius: 12, background: BLUE }),
+  h("div", { fontSize: 46, fontWeight: 800, letterSpacing: -1, color: INK }, "PeoplePick"),
+]);
+
+const filterPill = text => h("div", { alignItems: "center", gap: 10, padding: "14px 26px", borderRadius: 999, background: "#eff6ff", color: "#1d4ed8", fontSize: 28, fontWeight: 700 }, text);
+
+const fit = text => Math.min(96, Math.floor(880 / (0.56 * Math.max(8, text.length))));
+function headline(lines, t, start = 0) {
+  return h("div", { flexDirection: "column" }, lines.map((l, i) => {
+    const x = easeOut(prog(t, start + i * 0.12, start + i * 0.12 + 0.55));
+    return h("div", { opacity: x, transform: `translateY(${(1 - x) * 40}px)`, fontSize: l.size || fit(l.text), fontWeight: l.weight || 900,
+      color: l.color || INK, letterSpacing: l.size && l.size < 60 ? -0.5 : -3, lineHeight: 1.06, marginTop: l.gap || 0 }, l.text);
+  }));
+}
+
+// La cabecera y la llamada a votar comparten hueco: así nada cae bajo los textos de TikTok.
+function topSlot(lines, path, t, ctaAt) {
+  const out = easeInOut(prog(t, ctaAt - 0.35, ctaAt));
+  return h("div", { position: "relative", width: "100%", height: 330, marginTop: 44 }, [
+    h("div", { position: "absolute", left: 0, top: 0, opacity: 1 - out, transform: `translateY(${-out * 30}px)` }, [headline(lines, t, 0.05)]),
+    h("div", { position: "absolute", left: 0, top: 40 }, [cta(path, t, ctaAt)]),
+  ]);
+}
+
+function cta(path, t, start) {
+  const x = back(prog(t, start, start + 0.6));
+  return h("div", { flexDirection: "column", alignItems: "flex-start", opacity: clamp(x), transform: `translateY(${(1 - clamp(x)) * 50}px)` }, [
+    h("div", { fontSize: 96, fontWeight: 900, color: INK, letterSpacing: -3 }, "¿Lo cambiamos?"),
+    h("div", { marginTop: 22, padding: "26px 40px", borderRadius: 999, background: BLUE, color: "#fff", fontSize: 42, fontWeight: 800 }, `peoplepick.app${path}`),
+  ]);
+}
+
+function card(niche, country, rowsEls, height) {
+  const where = country === ALL ? "Todo el mundo" : countryName(country);
+  return h("div", { flexDirection: "column", width: "100%", background: "#fff", borderRadius: 40, border: "2px solid #e5e9f0", overflow: "hidden" }, [
+    h("div", { padding: "28px 34px", gap: 14, borderBottom: `2px solid ${LINE}` }, [filterPill(catLabel(niche)), filterPill(where)]),
+    h("div", { position: "relative", width: "100%", height }, rowsEls),
+  ]);
+}
+
+function frame(children) {
+  // Zona segura de TikTok: arriba ~200 px, abajo ~380 px y la columna derecha de botones.
+  return h("div", { width: W, height: H, background: "#f6f7fb", flexDirection: "column", fontFamily: "Inter", padding: "170px 130px 0 56px" }, children);
+}
+
+// ── escenas ──────────────────────────────────────────────────────────────────
+/**
+ * Adelantamiento. ev = { niche, country, path, before:[ids], after:[ids], mover, passed, people:{id:person} }
+ * Las filas se mueven de su puesto anterior al nuevo.
+ */
+export function overtakeScene(ev, photos) {
+  const P = ev.people, mover = P[ev.mover], passed = P[ev.passed];
+  const firstRank = ev.firstRank || 1;
+  const leader = ev.after.indexOf(ev.mover) + firstRank === 1;
+  const lines = leader
+    ? [{ text: "Última hora en PeoplePick", size: 34, weight: 700, color: BLUE },
+       { text: `${clean(passed.name)}`, gap: 18 }, { text: "ya no es el nº1" }]
+    : [{ text: "Última hora en PeoplePick", size: 34, weight: 700, color: BLUE },
+       { text: `${clean(mover.name)}`, gap: 18 }, { text: `adelanta a ${clean(passed.name)}` }];
+  const ids = ev.before;
+  const duration = 9.5;
+  const draw = t => {
+    const swap = easeInOut(prog(t, 2.3, 3.5));
+    const rowsEls = ids.map((id, i) => {
+      const from = i, to = ev.after.indexOf(id);
+      const y = lerp(from, to, swap) * ROW_H;
+      const appear = easeOut(prog(t, 0.5 + i * 0.08, 1.0 + i * 0.08));
+      const isMover = id === ev.mover, isPassed = id === ev.passed;
+      const rank = (swap < 0.5 ? from : to) + firstRank;
+      const mark = isMover ? "up" : isPassed && swap > 0.5 ? "down" : null;
+      const markAmt = isMover ? prog(t, 1.5, 1.9) : prog(t, 3.0, 3.4);
+      const lift = isMover ? Math.sin(Math.PI * swap) : 0;
+      return h("div", { position: "absolute", left: 0, top: y, width: "100%", opacity: appear,
+        transform: `translateX(${(1 - appear) * 60}px) scale(${1 + lift * 0.04})` },
+        [row(P[id], photos[id], rank, { mark, markAmt, glow: isMover ? prog(t, 1.5, 1.9) : isPassed ? prog(t, 3.0, 3.4) : 0 })]);
+    });
+    // la fila que sube, encima de las demás
+    const moverIdx = ids.indexOf(ev.mover);
+    const ordered = [...rowsEls.filter((_, i) => ids[i] !== ev.mover), rowsEls[moverIdx]];
+    return frame([
+      brand(),
+      topSlot(lines, ev.path, t, 5.4),
+      h("div", { marginTop: 20 }, [card(ev.niche, ev.country, ordered.filter(Boolean), ids.length * ROW_H)]),
+    ]);
+  };
+  return { duration, draw };
+}
+
+/** Top 5 que aparece del 5 al 1. ev = { niche, country, path, ids:[top5], people, title } */
+export function topScene(ev, photos) {
+  const P = ev.people;
+  const lines = [{ text: ev.kicker, size: 34, weight: 700, color: BLUE }, ...ev.title.map((text, i) => ({ text, gap: i ? 0 : 18 }))];
+  const duration = 10.5;
+  const draw = t => {
+    const rowsEls = ev.ids.map((id, i) => {
+      const order = ev.ids.length - 1 - i;                    // el 5 aparece primero
+      const s = 1.3 + order * 0.85;
+      const x = prog(t, s, s + 0.5);
+      const pop = back(x);
+      const isFirst = i === 0;
+      return h("div", { position: "absolute", left: 0, top: i * ROW_H, width: "100%", opacity: clamp(x * 1.6),
+        transform: `translateY(${(1 - clamp(pop)) * 50}px)` },
+        [row(P[id], photos[id], i + 1, { mark: isFirst ? "up" : null, markAmt: prog(t, s + 0.4, s + 0.8), glow: isFirst ? prog(t, s + 0.4, s + 0.8) : 0 })]);
+    });
+    return frame([
+      brand(),
+      topSlot(lines, ev.path, t, 6.9),
+      h("div", { marginTop: 20 }, [card(ev.niche, ev.country, rowsEls, ev.ids.length * ROW_H)]),
+    ]);
+  };
+  return { duration, draw };
+}
+
+// ── render ───────────────────────────────────────────────────────────────────
+export async function renderFrame(scene, t) {
+  const svg = await satori(scene.draw(t), { width: W, height: H, fonts: FONTS });
+  return new Resvg(svg, { fitTo: { mode: "width", value: W }, background: "#f6f7fb" }).render();
+}
+
+/** Graba la escena en MP4 (H.264 + pista de audio muda, que TikTok espera). */
+export async function renderVideo(scene, outPath, { fps = FPS } = {}) {
+  const n = Math.round(scene.duration * fps);
+  const ff = spawn("ffmpeg", ["-y", "-loglevel", "error",
+    "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-r", String(fps), "-i", "-",
+    "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+    "-shortest", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+    "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", outPath], { stdio: ["pipe", "inherit", "inherit"] });
+  const done = new Promise((res, rej) => ff.on("close", c => c === 0 ? res() : rej(new Error(`ffmpeg salió con ${c}`))));
+  for (let i = 0; i < n; i++) {
+    const img = await renderFrame(scene, i / fps);
+    if (!ff.stdin.write(Buffer.from(img.pixels))) await new Promise(r => ff.stdin.once("drain", r));
+  }
+  ff.stdin.end();
+  await done;
+  return n;
+}

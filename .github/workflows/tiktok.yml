@@ -1,0 +1,53 @@
+name: TikTok
+on:
+  schedule:
+    - cron: "41 8-21/3 * * *"     # cada 3 horas (9:41 … 22:41 en invierno): busca adelantamientos reales
+    - cron: "11 18 * * *"         # 19:11: si hoy no ha salido nada, top 5 de un nicho
+  push:                           # al tocar el diseño: vídeos de muestra (no se publican)
+    branches-ignore: [main, tiktok-preview, bot-preview]
+    paths: ["bot/tiktok/**", "bot/card.js", ".github/workflows/tiktok.yml"]
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "simulacion, borrador o activo"
+        default: "simulacion"
+      muestra:
+        description: "true = vídeos de muestra para revisar el diseño"
+        default: "false"
+permissions:
+  contents: write
+concurrency: { group: tiktok, cancel-in-progress: false }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Crear el vídeo
+        env:
+          TIKTOK_MODE: ${{ github.event_name == 'push' && 'simulacion' || github.event.inputs.modo || vars.TIKTOK_MODE || 'simulacion' }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+          ZERNIO_TIKTOK_ACCOUNT_ID: ${{ vars.ZERNIO_TIKTOK_ACCOUNT_ID }}
+        run: node bot/tiktok/run.js ${{ (github.event_name == 'push' || github.event.inputs.muestra == 'true') && '--demo' || '' }}
+      - name: Publicar la previsualización en la rama tiktok-preview
+        if: always()
+        run: |
+          [ -d bot/out/tiktok ] || exit 0
+          cd bot/out/tiktok
+          git init -q -b tiktok-preview
+          git config user.name "peoplepick-bot"; git config user.email "peoplepick-bot@users.noreply.github.com"
+          git add -A && git commit -qm "Vídeos $(date -u +%F' '%H:%M) UTC"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" tiktok-preview
+      - name: Guardar el historial
+        if: github.event_name != 'push'
+        run: |
+          if ! git diff --quiet bot/tiktok-state.json; then
+            git config user.name "peoplepick-bot"
+            git config user.email "peoplepick-bot@users.noreply.github.com"
+            git add bot/tiktok-state.json && git commit -m "tiktok: historial" && git pull --rebase -q && git push
+          fi

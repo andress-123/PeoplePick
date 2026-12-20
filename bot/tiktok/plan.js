@@ -1,0 +1,116 @@
+// Agente creador de TikTok: decide QUÉ publicar hoy (formato, nicho y personas) a partir del ranking.
+// Lógica pura: sin red ni dibujos, para poder probarla.
+import { rankPeople, fineCat, catLabel, countryName, ALL } from "../../src/ranking.js";
+
+// Formatos que rotan cada día. El analista podrá cambiar este orden y sus pesos.
+export const FORMATS = ["pique", "top", "donde"];
+
+// Nichos para el contenido automático: la política queda fuera (necesita tu aprobación).
+export const NICHES = ["futbol", "internet", "urbano", "pop", "television", "cine", "tenis", "motor", "baloncesto", "gastronomia", "flamenco", "rock"];
+const NICHE_TAGS = { futbol: "futbol", internet: "streamers", urbano: "musicaurbana", pop: "pop", television: "television", cine: "cine",
+  tenis: "tenis", motor: "f1", baloncesto: "nba", gastronomia: "cocina", flamenco: "flamenco", rock: "rock" };
+const BLOCKED = new Set(["politica", "realeza", "activismo", "religion"]);
+
+// Rivalidades con tirón propio; si no hay ninguna disponible, se buscan vecinos muy pegados del mismo nicho.
+export const RIVALS = [
+  ["lionel-messi", "cristiano-ronaldo"], ["lamine-yamal", "kylian-mbappe"], ["carlos-alcaraz", "jannik-sinner"],
+  ["pedri", "jude-bellingham"], ["fernando-alonso", "carlos-sainz"], ["marc-marquez", "valentino-rossi"],
+  ["auronplay", "illojuan"], ["ibai-llanos", "rubius"], ["david-broncano", "pablo-motos"], ["rosalia", "aitana"],
+  ["bad-bunny", "quevedo"], ["shakira", "karol-g"], ["penelope-cruz", "antonio-banderas"], ["pep-guardiola", "jose-mourinho"],
+];
+
+const daysBetween = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
+const usedRecently = (state, id, today, days = 14) => (state.posts || []).some(p => (p.people || []).includes(id) && daysBetween(p.date, today) < days);
+const dayIndex = date => Math.floor(Date.parse(date) / 864e5);
+
+/**
+ * people: personas con `votes` (lo que muestra la web) · date: "YYYY-MM-DD" · state: { posts:[{date, format, niche, people}] }
+ * Devuelve { format, niche, country, people:[…], ranks:{id:pos}, total, path } o null.
+ */
+export function planToday(people, date, state = { posts: [] }, opts = {}) {
+  const country = opts.country ?? "Spain";
+  const idx = dayIndex(date);
+  const format = opts.format || FORMATS[idx % FORMATS.length];
+  const free = p => !BLOCKED.has(fineCat(p)) && !usedRecently(state, p.id, date);
+  const nicheOrder = NICHES.map((_, i) => NICHES[(idx + i) % NICHES.length]);
+  const listFor = niche => rankPeople(people, { cat: niche, country, order: "most_voted" });
+  const path = niche => `/${niche}`;
+
+  if (format === "pique") {
+    // 1) rivalidad conocida libre  2) los dos más pegados entre los 10 primeros de un nicho
+    for (const [a, b] of RIVALS) {
+      const pa = people.find(p => p.id === a), pb = people.find(p => p.id === b);
+      if (!pa || !pb || !free(pa) || !free(pb) || fineCat(pa) !== fineCat(pb)) continue;
+      const list = rankPeople(people, { cat: fineCat(pa), country: ALL });
+      const rank = id => list.findIndex(p => p.id === id) + 1;
+      const pair = [pa, pb].sort((x, y) => rank(x.id) - rank(y.id));
+      return { format, niche: fineCat(pa), country: ALL, people: pair, ranks: Object.fromEntries(pair.map(p => [p.id, rank(p.id)])), total: list.length, path: `${path(fineCat(pa))}/mundo` };
+    }
+    for (const niche of nicheOrder) {
+      const list = listFor(niche).slice(0, 10);
+      let best = null;
+      for (let i = 0; i + 1 < list.length; i++) {
+        const [x, y] = [list[i], list[i + 1]];
+        if (!free(x) || !free(y)) continue;
+        const gap = x.votes - y.votes;
+        if (!best || gap < best.gap) best = { gap, pair: [x, y] };
+      }
+      if (best) return { format, niche, country, people: best.pair, ranks: Object.fromEntries(best.pair.map(p => [p.id, p.rank])), total: listFor(niche).length, path: path(niche) };
+    }
+  }
+
+  if (format === "top") {
+    for (const niche of nicheOrder) {
+      const list = listFor(niche);
+      if (list.length < 8) continue;
+      const top = list.slice(0, 5);
+      if (top.filter(p => usedRecently(state, p.id, date, 7)).length > 2) continue;
+      return { format, niche, country, people: top, ranks: Object.fromEntries(top.map(p => [p.id, p.rank])), total: list.length, path: path(niche) };
+    }
+  }
+
+  if (format === "donde") {
+    // alguien conocido pero no en lo más alto: entre el puesto 4 y el 15 de su nicho
+    for (const niche of nicheOrder) {
+      const list = listFor(niche);
+      const pick = list.slice(3, 15).find(free);
+      if (pick) return { format, niche, country, people: [pick], ranks: { [pick.id]: pick.rank }, total: list.length, path: path(niche) };
+    }
+  }
+  return null;
+}
+
+/** Texto del post (descripción de TikTok). Sin cifras de votos: solo puestos. */
+export function captionFor(plan, site = "peoplepick.app") {
+  const cat = catLabel(plan.niche), where = plan.country === ALL ? "en el mundo" : `en ${countryName(plan.country)}`;
+  const name = p => p.name.replace(/\s*\(.*?\)/g, "");
+  const tag = "#" + (NICHE_TAGS[plan.niche] || plan.niche.replace(/[^a-z0-9]/g, ""));
+  let text;
+  if (plan.format === "pique") {
+    const [a, b] = plan.people;
+    text = `${name(a)} va por delante de ${name(b)} ${where}. Por muy poco. ¿Lo cambiamos?`;
+  } else if (plan.format === "top") {
+    text = `Los 5 de ${cat} que más gustan ${where}, según la gente. ¿Falta alguien?`;
+  } else {
+    const [p] = plan.people;
+    text = `${name(p)} está en el puesto ${plan.ranks[p.id]} de ${cat} ${where}. ¿Muy alto o muy bajo?`;
+  }
+  return `${text}\n\nVota en ${site}${plan.path}\n\n${tag} #ranking #peoplepick`;
+}
+
+// Títulos del top por nicho (vídeo)
+export const TOP_TITLE = { futbol: "Los 5 futbolistas", internet: "Los 5 streamers", urbano: "Los 5 artistas urbanos", pop: "Los 5 del pop",
+  television: "Los 5 de la tele", cine: "Los 5 del cine", tenis: "Los 5 tenistas", motor: "Los 5 pilotos", baloncesto: "Los 5 del baloncesto",
+  gastronomia: "Los 5 chefs", flamenco: "Los 5 del flamenco", rock: "Los 5 del rock" };
+
+/** Descripción del vídeo de adelantamiento. */
+export function overtakeCaption(ev, people, site = "peoplepick.app") {
+  const P = Object.fromEntries(people.map(p => [p.id, p]));
+  const name = id => P[id].name.replace(/\s*\(.*?\)/g, "");
+  const list = `${ev.niche === ALL ? "el ranking general" : `el ranking de ${catLabel(ev.niche)}`} ${ev.country === ALL ? "mundial" : `de ${countryName(ev.country)}`}`;
+  const text = ev.leader
+    ? `${name(ev.passed)} ya no es el nº1 en ${list} de PeoplePick. ${name(ev.mover)} le ha quitado el puesto. ¿Lo cambiamos?`
+    : `${name(ev.mover)} acaba de adelantar a ${name(ev.passed)} en ${list} de PeoplePick. ¿Lo cambiamos?`;
+  const tag = ev.niche === ALL ? "#famosos" : "#" + (NICHE_TAGS[ev.niche] || ev.niche);
+  return `${text}\n\nVota en ${site}${ev.path}\n\n${tag} #ranking #peoplepick`;
+}

@@ -8,7 +8,7 @@ import { CONFIG } from "./config.js";
 
 const require = createRequire(import.meta.url);
 const fontFile = (w, sub) => readFileSync(require.resolve(`@fontsource/inter/files/inter-${sub}-${w}-normal.woff`));
-const FONTS = [400, 600, 800].flatMap(w => ["latin", "latin-ext"].map(sub => ({ name: "Inter", data: fontFile(w, sub), weight: w, style: "normal" })));
+export const FONTS = [400, 600, 800].flatMap(w => ["latin", "latin-ext"].map(sub => ({ name: "Inter", data: fontFile(w, sub), weight: w, style: "normal" })));
 
 const ISO = { "Argentina":"AR","Australia":"AU","Austria":"AT","Belgium":"BE","Brazil":"BR","Canada":"CA","Chile":"CL","China":"CN",
   "Colombia":"CO","Cuba":"CU","Czech Republic":"CZ","Denmark":"DK","Egypt":"EG","Finland":"FI","France":"FR","Germany":"DE",
@@ -22,7 +22,7 @@ const ISO = { "Argentina":"AR","Australia":"AU","Austria":"AT","Belgium":"BE","B
   "El Salvador":"SV","Gabon":"GA","Georgia":"GE","Iceland":"IS","Ivory Coast":"CI","Monaco":"MC","Panama":"PA","Qatar":"QA",
   "Romania":"RO","Thailand":"TH","Uruguay":"UY","Tibet":"CN" };
 
-function flagDataUri(country) {
+export function flagDataUri(country) {
   const code = ISO[country];
   if (!code) return null;
   try {
@@ -58,7 +58,7 @@ export async function fetchPhoto(person) {
 }
 
 const h = (type, style, children) => ({ type, props: { style, children } });
-const initials = n => { const w = n.replace(/\(.*?\)/g, "").split(/[\s-]+/).filter(Boolean); return (w.length > 1 ? w[0][0] + w[w.length - 1][0] : w[0].slice(0, 2)).toUpperCase(); };
+export const initials = n => { const w = n.replace(/\(.*?\)/g, "").split(/[\s-]+/).filter(Boolean); return (w.length > 1 ? w[0][0] + w[w.length - 1][0] : w[0].slice(0, 2)).toUpperCase(); };
 const COUNTRY_ES = { Spain: "España", USA: "EE. UU.", UK: "Reino Unido", France: "Francia", Germany: "Alemania", Italy: "Italia",
   Brazil: "Brasil", Mexico: "México", Netherlands: "Países Bajos", Belgium: "Bélgica", Japan: "Japón", Russia: "Rusia",
   Ukraine: "Ucrania", Canada: "Canadá", Morocco: "Marruecos", Norway: "Noruega", Sweden: "Suecia", Switzerland: "Suiza",

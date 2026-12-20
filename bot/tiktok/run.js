@@ -1,0 +1,148 @@
+// Agente creador de TikTok: vídeos verticales hechos con los elementos de la web.
+//
+//   node bot/tiktok/run.js            → busca noticias reales (adelantamientos); si a la hora de cierre
+//                                       no ha salido nada hoy, hace un top 5 de un nicho
+//   node bot/tiktok/run.js --demo     → vídeos de muestra para revisar el diseño (nunca se publican)
+//   TIKTOK_MODE=simulacion | borrador | activo
+//     simulacion: solo genera los vídeos (por defecto)
+//     borrador:   además los manda a tu bandeja de TikTok, y los publicas tú desde la app
+//     activo:     además los publica directamente
+//
+// Reglas: nada de política, sin cifras de votos, nadie repetido en 14 días (salvo noticias), máx. 2 al día.
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { withVotes, rankPeople, pathForFilters, ALL } from "../../src/ranking.js";
+import { fetchCounts } from "../lib.js";
+import { fetchPhoto } from "../card.js";
+import { planToday, overtakeCaption, captionFor, TOP_TITLE } from "./plan.js";
+import { snapshot, findOvertakes } from "./events.js";
+import { overtakeScene, topScene, renderVideo, renderFrame } from "./video.js";
+import { postVideo } from "./zernio.js";
+
+const ROOT = new URL("../../", import.meta.url);
+const OUT = new URL("bot/out/tiktok/", ROOT);
+const STATE = new URL("bot/tiktok-state.json", ROOT);
+const MODE = (process.env.TIKTOK_MODE || "simulacion").toLowerCase();
+const DEMO = process.argv.includes("--demo");
+const SITE = (process.env.SITE_URL || "https://peoplepick.app").replace(/^https?:\/\//, "");
+const CLOSE_HOUR = Number(process.env.TIKTOK_CLOSE_HOUR || 19);   // si a esta hora no ha salido nada, top 5
+const MAX_PER_DAY = 2;
+
+const people = JSON.parse(readFileSync(new URL("data/people.json", ROOT), "utf8"));
+const seed = JSON.parse(readFileSync(new URL("data/seed.json", ROOT), "utf8"));
+const state = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : { posts: [] };
+state.posts ||= [];
+
+const madrid = () => {
+  const d = new Date();
+  return { date: d.toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" }), hour: Number(d.toLocaleString("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hour12: false })) };
+};
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function photosFor(ids, byId) {
+  const photos = {};
+  for (const id of ids) photos[id] = await fetchPhoto(byId[id]).catch(() => null);
+  return photos;
+}
+
+// ── piezas ───────────────────────────────────────────────────────────────────
+async function overtakePiece(ev, ranked, byId) {
+  ev.path = pathForFilters({ cat: ev.niche, country: ev.country });
+  ev.people = byId;
+  const photos = await photosFor(ev.before, byId);
+  return { kind: "adelantamiento", scene: overtakeScene(ev, photos), caption: overtakeCaption(ev, ranked, SITE),
+    people: [ev.mover, ev.passed], key: `${ev.key}|${ev.mover}>${ev.passed}`, label: `${byId[ev.mover].name} → ${byId[ev.passed].name} (${ev.key})` };
+}
+
+async function topPiece(niche, country, ranked, byId) {
+  const ids = rankPeople(ranked, { cat: niche, country }).slice(0, 5).map(p => p.id);
+  const path = pathForFilters({ cat: niche, country });
+  const photos = await photosFor(ids, byId);
+  const plan = { format: "top", niche, country, people: ids.map(id => byId[id]), path };
+  const ev = { niche, country, path, ids, people: byId, kicker: `Ranking de PeoplePick · ${country === ALL ? "Mundo" : "España"}`,
+    title: [TOP_TITLE[niche] || "Los 5", "que más gustan"] };
+  return { kind: "top", scene: topScene(ev, photos), caption: captionFor(plan, SITE), people: ids, key: `top|${niche}|${country}`, label: `Top 5 ${niche}` };
+}
+
+async function writePiece(piece, name) {
+  const dir = new URL(`${name}/`, OUT);
+  mkdirSync(dir, { recursive: true });
+  const t0 = Date.now();
+  await renderVideo(piece.scene, new URL("video.mp4", dir).pathname);
+  // fotogramas fijos, solo para revisar el diseño
+  for (const [i, t] of [1.2, 4.6, piece.scene.duration - 0.5].entries())
+    writeFileSync(new URL(`fotograma-${i + 1}.png`, dir), (await renderFrame(piece.scene, t)).asPng());
+  writeFileSync(new URL("descripcion.txt", dir), piece.caption + "\n");
+  console.log(`✓ ${name} · ${piece.label} · ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  return { name, ...piece, dir };
+}
+
+function previewHtml(items) {
+  const card = it => `<section><h2>${esc(it.name)} · ${esc(it.label)}</h2>
+  <div class="row"><video src="${it.name}/video.mp4" controls playsinline loop muted></video>
+  ${[1, 2, 3].map(n => `<img src="${it.name}/fotograma-${n}.png" alt="">`).join("")}</div>
+  <pre>${esc(it.caption)}</pre></section>`;
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PeoplePick · TikTok</title><style>
+body{margin:0;background:#f6f7fb;font:15px/1.5 Inter,system-ui,sans-serif;color:#09090b;padding:24px 16px}
+section{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:16px;margin:0 auto 20px;max-width:1100px}
+h2{font-size:17px;margin:0 0 12px}.row{display:flex;gap:10px;overflow-x:auto}.row video,.row img{height:460px;border-radius:12px;border:1px solid #e2e8f0}
+pre{white-space:pre-wrap;background:#f8fafc;border-radius:12px;padding:12px;margin:12px 0 0}</style></head><body>
+<h1 style="max-width:1100px;margin:0 auto 16px">Vídeos de TikTok</h1>${items.map(card).join("")}</body></html>`;
+}
+
+// ── principal ────────────────────────────────────────────────────────────────
+async function main() {
+  let counts = {}, real = false;
+  try { counts = await fetchCounts(); real = Object.keys(counts).length > 0; }
+  catch (e) { console.log(`· Sin votos reales (${e.message})`); }
+  const ranked = withVotes(people, seed, counts);
+  const byId = Object.fromEntries(ranked.map(p => [p.id, p]));
+  const items = [];
+
+  if (DEMO) {
+    // Muestras de diseño: adelantamientos simulados y un top 5. Nunca se publican.
+    const fut = rankPeople(ranked, { cat: "futbol", country: ALL }).slice(0, 5).map(p => p.id);
+    const after = [...fut]; [after[0], after[1]] = [after[1], after[0]];
+    items.push(await writePiece(await overtakePiece({ key: "futbol|All", niche: "futbol", country: ALL, before: fut, after, mover: after[0], passed: after[1], leader: true, firstRank: 1 }, ranked, byId), "muestra-1-adelantamiento"));
+    const yt = rankPeople(ranked, { cat: "internet", country: "Spain" }).slice(0, 5).map(p => p.id);
+    const after2 = [...yt]; [after2[2], after2[3]] = [after2[3], after2[2]];
+    items.push(await writePiece(await overtakePiece({ key: "internet|Spain", niche: "internet", country: "Spain", before: yt, after: after2, mover: after2[2], passed: after2[3], leader: false, firstRank: 1 }, ranked, byId), "muestra-2-adelantamiento"));
+    items.push(await writePiece(await topPiece("internet", "Spain", ranked, byId), "muestra-3-top"));
+    mkdirSync(OUT, { recursive: true });
+    writeFileSync(new URL("index.html", OUT), previewHtml(items));
+    return;
+  }
+
+  const { date, hour } = madrid();
+  const today = state.posts.filter(p => p.date === date);
+  const snap = snapshot(ranked);
+  let piece = null;
+
+  if (real && today.length < MAX_PER_DAY) {
+    const done = new Set(state.posts.map(p => p.key));
+    const ev = findOvertakes(state.snapshot, snap, ranked).find(e => !done.has(`${e.key}|${e.mover}>${e.passed}`));
+    if (ev) piece = await overtakePiece(ev, ranked, byId);
+  }
+  if (!piece && !today.length && hour >= CLOSE_HOUR) {
+    const plan = planToday(ranked, date, state, { format: "top" });
+    if (plan) piece = await topPiece(plan.niche, plan.country, ranked, byId);
+  }
+  state.snapshot = snap;      // la próxima pasada compara contra esto
+
+  if (piece) {
+    const it = await writePiece(piece, `${date}-${piece.kind}`);
+    items.push(it);
+    if (MODE === "borrador" || MODE === "activo") {
+      const post = await postVideo({ mp4: readFileSync(new URL("video.mp4", it.dir)), caption: it.caption, draft: MODE === "borrador" });
+      console.log(`✓ Enviado a TikTok (${MODE === "borrador" ? "borrador en tu bandeja" : "publicado"}) · ${post._id || post.id || ""}`);
+    }
+    state.posts.push({ date, key: it.key, kind: it.kind, people: it.people, mode: MODE });
+    state.posts = state.posts.slice(-300);
+  } else {
+    console.log("· Nada que publicar en esta pasada");
+  }
+  writeFileSync(STATE, JSON.stringify(state) + "\n");
+  if (items.length) { mkdirSync(OUT, { recursive: true }); writeFileSync(new URL("index.html", OUT), previewHtml(items)); }
+}
+
+main().catch(e => { console.error("✗", e.message); process.exit(1); });

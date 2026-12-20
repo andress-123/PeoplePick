@@ -1,9 +1,6 @@
 name: Bot de tendencias
 on:
-  schedule:
-    - cron: "17 7-22 * * *"   # cada hora de 8:17 a 23:17 (hora peninsular en invierno)
-  push:                         # al cambiar el bot: una pasada de prueba en simulación
-    paths: ["bot/**", "data/**", ".github/workflows/bot.yml"]
+  # X queda en pausa: solo TikTok. Se puede lanzar a mano desde Actions.
   workflow_dispatch:
     inputs:
       modo:
