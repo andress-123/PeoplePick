@@ -19,6 +19,7 @@ export const RIVALS = [
   ["bad-bunny", "quevedo"], ["shakira", "karol-g"], ["penelope-cruz", "antonio-banderas"], ["pep-guardiola", "jose-mourinho"],
 ];
 
+export const isPolitical = p => BLOCKED.has(fineCat(p));
 const daysBetween = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
 const usedRecently = (state, id, today, days = 14) => (state.posts || []).some(p => (p.people || []).includes(id) && daysBetween(p.date, today) < days);
 const dayIndex = date => Math.floor(Date.parse(date) / 864e5);

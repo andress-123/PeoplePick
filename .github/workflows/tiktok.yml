@@ -28,11 +28,12 @@ jobs:
       - run: sudo apt-get install -y -qq ffmpeg >/dev/null
       - name: Crear el vídeo
         env:
-          TIKTOK_MODE: ${{ github.event_name == 'push' && 'simulacion' || github.event.inputs.modo || vars.TIKTOK_MODE || 'simulacion' }}
+          TIKTOK_MODE: ${{ github.event_name == 'push' && 'simulacion' || github.event.inputs.modo || vars.TIKTOK_MODE || 'borrador' }}
           SITE_URL: ${{ vars.SITE_URL }}
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
           ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
           ZERNIO_TIKTOK_ACCOUNT_ID: ${{ vars.ZERNIO_TIKTOK_ACCOUNT_ID }}
+          TIKTOK_BOOTSTRAP: ${{ vars.TIKTOK_BOOTSTRAP }}
         run: node bot/tiktok/run.js ${{ (github.event_name == 'push' || github.event.inputs.muestra == 'true') && '--demo' || '' }}
       - name: Publicar la previsualización en la rama tiktok-preview
         if: always()
@@ -46,8 +47,9 @@ jobs:
       - name: Guardar el historial
         if: github.event_name != 'push'
         run: |
-          if ! git diff --quiet bot/tiktok-state.json; then
+          if ! git diff --quiet bot/tiktok-state.json data/seed-drift.json; then
             git config user.name "peoplepick-bot"
             git config user.email "peoplepick-bot@users.noreply.github.com"
-            git add bot/tiktok-state.json && git commit -m "tiktok: historial" && git pull --rebase -q && git push
+            git add bot/tiktok-state.json data/seed-drift.json
+            git commit -m "tiktok: historial y movimientos de arranque" && git pull --rebase -q && git push
           fi

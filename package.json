@@ -10,7 +10,7 @@
     "test:rules": "firebase emulators:exec --only firestore --project demo-peoplepick \"node --test tests/\"",
     "bot": "node bot/run.js",
     "bot:prueba": "node bot/run.js --fixture bot/fixtures/trends-ejemplo.xml --counts bot/fixtures/counts-ejemplo.json",
-    "test": "node --test tests/ranking.test.mjs tests/tiktok-plan.test.mjs tests/tiktok-events.test.mjs"
+    "test": "node --test tests/ranking.test.mjs tests/tiktok-plan.test.mjs tests/tiktok-events.test.mjs tests/tiktok-bootstrap.test.mjs"
   },
   "dependencies": {
     "@vercel/analytics": "^1.6.1",

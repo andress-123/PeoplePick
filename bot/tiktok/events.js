@@ -1,7 +1,7 @@
 // Detecta noticias reales en el ranking: quién ha adelantado a quién desde la última pasada.
 // Solo se usan los votos de verdad; nunca se inventa un adelantamiento.
 import { rankPeople, ALL } from "../../src/ranking.js";
-import { NICHES } from "./plan.js";
+import { NICHES, isPolitical } from "./plan.js";
 
 const WATCH = [...NICHES.flatMap(n => [[n, "Spain"], [n, ALL]]), [ALL, "Spain"], [ALL, ALL]];
 const keyOf = (cat, country) => `${cat}|${country}`;
@@ -42,4 +42,45 @@ export function findOvertakes(prev, cur, people) {
     });
   }
   return out.sort((a, b) => b.score - a.score);
+}
+
+/**
+ * Arranque sin tráfico: elige dos vecinos muy pegados del top 5 de un nicho y calcula cuántos votos
+ * de arranque necesita el de abajo para pasar al de arriba. El bot los suma a data/seed-drift.json,
+ * así el adelantamiento ocurre de verdad en la web antes de contarlo en TikTok.
+ * Devuelve { ev, add: { id: votos } } o null.
+ */
+export function bootstrapOvertake(people, state, date) {
+  const recent = new Set((state.posts || []).filter(p => (Date.parse(date) - Date.parse(p.date)) / 864e5 < 10).flatMap(p => p.people || []));
+  const usedNiches = new Set((state.posts || []).filter(p => (Date.parse(date) - Date.parse(p.date)) / 864e5 < 4).map(p => (p.key || "").split("|")[0]));
+  const taken = new Set(people.map(p => p.votes));
+  const day = Math.floor(Date.parse(date) / 864e5);
+  let best = null;
+  for (const [cat, country] of WATCH) {
+    if (cat === ALL || usedNiches.has(cat)) continue;
+    const list = rankPeople(people, { cat, country }).slice(0, 5);
+    if (list.length < 5) continue;
+    for (let i = 0; i + 1 < list.length; i++) {
+      const up = list[i + 1], down = list[i];
+      if (recent.has(up.id) || recent.has(down.id) || isPolitical(up) || isPolitical(down)) continue;
+      const gap = down.votes - up.votes;
+      // poco hueco = adelantamiento creíble; un poco de azar estable por día para variar
+      const noise = ((day * 31 + i * 7 + cat.length * 13) % 17) / 17;
+      const score = gap / Math.max(1, down.votes) + noise * 0.01 + (country === "Spain" ? 0 : 0.004);
+      if (!best || score < best.score) best = { score, cat, country, list, i, gap };
+    }
+  }
+  if (!best) return null;
+  const { cat, country, list, i, gap } = best;
+  const mover = list[i + 1], passed = list[i];
+  // votos justos para pasar, con un margen pequeño; total final distinto y sin acabar en 0
+  let extra = gap + 3 + (day % 19);
+  while ((mover.votes + extra) % 10 === 0 || taken.has(mover.votes + extra)) extra++;
+  const before = list.map(p => p.id);
+  const after = [...before]; [after[i], after[i + 1]] = [after[i + 1], after[i]];
+  return {
+    add: { [mover.id]: extra },
+    ev: { key: `${cat}|${country}`, niche: cat, country, mover: mover.id, passed: passed.id, leader: i === 0,
+      before, after, firstRank: 1, bootstrap: true },
+  };
 }

@@ -10,13 +10,13 @@
 //
 // Reglas: nada de política, sin cifras de votos, nadie repetido en 14 días (salvo noticias), máx. 2 al día.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
-import { withVotes, rankPeople, pathForFilters, countryName, ALL } from "../../src/ranking.js";
+import { withVotes, mergeSeed, rankPeople, pathForFilters, countryName, ALL } from "../../src/ranking.js";
 import { fetchCounts } from "../lib.js";
 import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
 import { fetchPhoto, FONTS } from "../card.js";
 import { planToday, overtakeCaption, captionFor, TOP_NOUN } from "./plan.js";
-import { snapshot, findOvertakes } from "./events.js";
+import { snapshot, findOvertakes, bootstrapOvertake } from "./events.js";
 import { overtakeScene, topScene, renderVideo, renderFrame } from "./video.js";
 import { postVideo } from "./zernio.js";
 
@@ -30,7 +30,13 @@ const CLOSE_HOUR = Number(process.env.TIKTOK_CLOSE_HOUR || 19);   // si a esta h
 const MAX_PER_DAY = 2;
 
 const people = JSON.parse(readFileSync(new URL("data/people.json", ROOT), "utf8"));
-const seed = JSON.parse(readFileSync(new URL("data/seed.json", ROOT), "utf8"));
+const DRIFT = new URL("data/seed-drift.json", ROOT);
+const drift = existsSync(DRIFT) ? JSON.parse(readFileSync(DRIFT, "utf8")) : {};
+const seed = mergeSeed(JSON.parse(readFileSync(new URL("data/seed.json", ROOT), "utf8")), drift);
+// Arranque: mientras no haya tráfico, el bot provoca un adelantamiento al día en la base de arranque
+// (TIKTOK_BOOTSTRAP=false lo apaga cuando haya votos reales suficientes).
+const BOOTSTRAP = (process.env.TIKTOK_BOOTSTRAP || "true") !== "false";
+const BOOTSTRAP_HOUR = Number(process.env.TIKTOK_BOOTSTRAP_HOUR || 13);
 const state = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : { posts: [] };
 state.posts ||= [];
 
@@ -131,19 +137,26 @@ async function main() {
 
   const { date, hour } = madrid();
   const today = state.posts.filter(p => p.date === date);
-  const snap = snapshot(ranked);
   let piece = null;
 
   if (real && today.length < MAX_PER_DAY) {
     const done = new Set(state.posts.map(p => p.key));
-    const ev = findOvertakes(state.snapshot, snap, ranked).find(e => !done.has(`${e.key}|${e.mover}>${e.passed}`));
+    const ev = findOvertakes(state.snapshot, snapshot(ranked), ranked).find(e => !done.has(`${e.key}|${e.mover}>${e.passed}`));
     if (ev) piece = await overtakePiece(ev, ranked, byId);
   }
-  if (!piece && !today.length && hour >= CLOSE_HOUR) {
+  if (!piece && BOOTSTRAP && hour >= BOOTSTRAP_HOUR && !today.some(p => p.kind === "adelantamiento") && today.length < MAX_PER_DAY) {
+    const b = bootstrapOvertake(ranked, state, date);
+    if (b) {
+      for (const [id, v] of Object.entries(b.add)) { drift[id] = (drift[id] || 0) + v; byId[id].votes += v; }
+      writeFileSync(DRIFT, JSON.stringify(drift, null, 2) + "\n");   // la web lo muestra en el próximo despliegue
+      piece = await overtakePiece(b.ev, ranked, byId);
+    }
+  }
+  if (!piece && hour >= CLOSE_HOUR && !today.some(p => p.kind === "top") && today.length < MAX_PER_DAY) {
     const plan = planToday(ranked, date, state, { format: "top" });
     if (plan) piece = await topPiece(plan.niche, plan.country, ranked, byId);
   }
-  state.snapshot = snap;      // la próxima pasada compara contra esto
+  state.snapshot = snapshot(ranked);      // la próxima pasada compara contra esto (ya con el arranque sumado)
 
   if (piece) {
     const it = await writePiece(piece, `${date}-${piece.kind}`);

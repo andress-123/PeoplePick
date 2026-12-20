@@ -185,5 +185,12 @@ export function rankPeople(people, { cat = ALL, country = ALL, order = "most_vot
 }
 
 /** Votos que se muestran: base de arranque + votos reales. */
+/** Base de arranque = data/seed.json + data/seed-drift.json (los movimientos de arranque que va sumando el bot de TikTok). */
+export const mergeSeed = (seed, drift = {}) => {
+  const out = { ...seed };
+  for (const [id, v] of Object.entries(drift)) out[id] = (out[id] || 0) + v;
+  return out;
+};
+
 export const withVotes = (people, seed, counts) =>
   people.map(p => ({ ...p, votes: (seed[p.id] || 0) + (counts[p.id] || 0) }));

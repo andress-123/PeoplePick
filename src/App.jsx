@@ -2,10 +2,11 @@ import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { ChevronUp, ChevronDown, Search, Plus, X, ArrowUpDown, ArrowUp, CheckCircle2, AlertCircle, Shield, Check, Trash2, Share2, Download, ListChecks, Heart } from "lucide-react";
 import PEOPLE_DATA from "../data/people.json";
-import SEED_VOTES from "../data/seed.json"; // base de arranque simulada (scripts/seed-base.py); se suma a los votos reales
+import SEED_BASE from "../data/seed.json"; // base de arranque simulada (scripts/seed-base.py); se suma a los votos reales
+import SEED_DRIFT from "../data/seed-drift.json"; // movimientos de arranque (bot de TikTok, mientras no hay tráfico)
 import { db, auth, googleProvider, firebaseReady } from "./firebase.js";
 import { applyVote, nextValue, VALUE, ANON_LIMIT } from "./voteOps.js";
-import { CATEGORIES, fineCat, catLabel, catIcon, broadFor, countryName, COUNTRY_ES, filtersFromPath, pathForFilters, rankPeople, withVotes, ALL, DEFAULT_COUNTRY, CATEGORY_PRIORITY, COUNTRY_PRIORITY, byPriority } from "./ranking.js";
+import { CATEGORIES, fineCat, catLabel, catIcon, broadFor, countryName, COUNTRY_ES, filtersFromPath, pathForFilters, rankPeople, withVotes, mergeSeed, ALL, DEFAULT_COUNTRY, CATEGORY_PRIORITY, COUNTRY_PRIORITY, byPriority } from "./ranking.js";
 import { makeVoteImage } from "./voteCard.js";
 import { CONTACT_EMAIL, DONATE_URL } from "./site.js";
 import { doc, onSnapshot, collection, query, where, getDocs, getDoc, setDoc, deleteDoc, addDoc, serverTimestamp } from "firebase/firestore";
@@ -14,6 +15,7 @@ import { onAuthStateChanged, signInWithPopup, signInAnonymously, linkWithPopup, 
 // Votos mostrados = base de arranque simulada (data/seed.json) + votos reales de Firestore (stats/votes).
 
 // ── Base de datos: una sola lista general con filtros de categoría y país ─────
+const SEED_VOTES = mergeSeed(SEED_BASE, SEED_DRIFT);
 const BASE_PEOPLE = PEOPLE_DATA.map(p => ({ ...p, noWiki: !p.wiki }));
 const slugify = s => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
 const PERSON_PATH = /^\/p\/([a-z0-9-]{1,80})\/?$/;
