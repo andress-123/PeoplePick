@@ -1229,7 +1229,7 @@
 {"id": "auronplay", "name": "AuronPlay", "category": "Internet", "country": "Spain", "sub": "Streamer", "tags": ["streamer-es"], "wiki": "AuronPlay", "events": ["best-spanish-streamer"]},
 {"id": "rubius", "name": "Rubius", "category": "Internet", "country": "Spain", "sub": "YouTuber & streamer", "tags": ["streamer-es"], "wiki": "Rubius", "events": ["best-spanish-streamer", "best-youtuber-world"]},
 {"id": "vegetta777", "name": "Vegetta777", "category": "Internet", "country": "Spain", "sub": "YouTuber", "tags": ["streamer-es"], "wiki": "Vegetta777", "events": ["best-spanish-streamer"]},
-{"id": "willyrex", "name": "Willyrex", "category": "Internet", "country": "Spain", "sub": "YouTuber", "tags": ["streamer-es"], "wiki": "Willyrex", "wikiLang": "es", "events": ["best-spanish-streamer"]},
+{"id": "willyrex", "name": "Willyrex", "category": "Internet", "country": "Spain", "sub": "YouTuber", "tags": ["streamer-es"], "events": ["best-spanish-streamer"], "noWiki": true},
 {"id": "spreen", "name": "Spreen", "category": "Internet", "country": "Argentina", "sub": "Streamer", "tags": ["streamer-es", "velada", "kings-league"], "wiki": "Spreen", "events": ["best-spanish-streamer", "kings-league-best-president"]},
 {"id": "plex", "name": "Plex", "category": "Internet", "country": "Spain", "sub": "YouTuber · Velada 6 winner", "tags": ["streamer-es", "velada"], "wiki": "YoSoyPlex", "events": ["best-spanish-streamer", "velada-6-star"]},
 {"id": "fernanfloo", "name": "Fernanfloo", "category": "Internet", "country": "El Salvador", "sub": "YouTuber", "tags": ["streamer-es", "velada"], "wiki": "Fernanfloo", "events": ["best-spanish-streamer", "velada-6-star"]},
