@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { ChevronUp, ChevronDown, Search, Plus, X, ArrowUpDown, ArrowUp, CheckCircle2, AlertCircle, Shield, Check, Trash2, Share2, Download } from "lucide-react";
+import { ChevronUp, ChevronDown, Search, Plus, X, ArrowUpDown, ArrowUp, CheckCircle2, AlertCircle, Shield, Check, Trash2, Share2, Download, ListChecks } from "lucide-react";
 import PEOPLE_DATA from "../data/people.json";
 import SEED_VOTES from "../data/seed.json"; // base de arranque simulada (scripts/seed-base.py); se suma a los votos reales
 import { db, auth, googleProvider, firebaseReady } from "./firebase.js";
@@ -515,6 +515,9 @@ export default function App() {
   const [detailPerson,  setDetailPerson]  = useState(null);
   const [adminOpen,     setAdminOpen]     = useState(false);
   const [infoOpen,      setInfoOpen]      = useState(false);
+  const [myVotesOpen,   setMyVotesOpen]   = useState(false);
+  const [myVotesTab,    setMyVotesTab]    = useState("up");
+  const [myVotesSnap,   setMyVotesSnap]   = useState({}); // votos al abrir: las filas no saltan de pestaña mientras cambias
   const [shareImg,      setShareImg]      = useState(null); // { url, blob, person, dir } imagen del voto para compartir
   const [shareBusy,     setShareBusy]     = useState(false);
   const [justVoted,     setJustVoted]     = useState(null); // { id, dir } para el aviso "Comparte tu voto"
@@ -779,6 +782,13 @@ export default function App() {
                 </div>
                 <div style={{display:"flex",alignItems:"center",gap:2}}>
                   <button onClick={()=>{setIsSearch(true);setTimeout(()=>searchRef.current?.focus(),80);}} style={{padding:9,borderRadius:"50%",border:"none",background:"transparent",cursor:"pointer",color:"#64748b",display:"flex"}}><Search size={16}/></button>
+                  {Object.keys(votes).length>0 && (
+                    <button onClick={()=>{setMyVotesSnap({...votes});setMyVotesOpen(true);}} aria-label="Mis votos" title="Mis votos"
+                      style={{position:"relative",padding:9,borderRadius:"50%",border:"none",background:"transparent",cursor:"pointer",color:"#64748b",display:"flex"}}>
+                      <ListChecks size={17}/>
+                      <span style={{position:"absolute",top:3,right:1,minWidth:16,height:16,padding:"0 4px",borderRadius:999,background:"#2563eb",color:"#fff",fontSize:10,fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center"}}>{Object.keys(votes).length}</span>
+                    </button>
+                  )}
                   <button onClick={()=>setSuggest(true)} style={{padding:9,borderRadius:"50%",border:"none",background:"transparent",cursor:"pointer",color:"#09090b",display:"flex"}}><Plus size={18}/></button>
                 </div>
               </>
@@ -1017,6 +1027,60 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* ── MIS VOTOS ── */}
+      {myVotesOpen && (()=>{
+        const group = id => myVotesSnap[id] || votes[id];
+        const mine = people.filter(p=>group(p.id)).sort((a,b)=>b.votes-a.votes);
+        const ups = mine.filter(p=>group(p.id)==="up"), downs = mine.filter(p=>group(p.id)==="down");
+        const list = myVotesTab==="up" ? ups : downs;
+        const tabBtn = (key,label,n,color) => (
+          <button onClick={()=>setMyVotesTab(key)} style={{flex:1,padding:"9px 0",borderRadius:999,border:"none",cursor:"pointer",fontSize:13,fontWeight:700,background:myVotesTab===key?color:"transparent",color:myVotesTab===key?"#fff":"#64748b",transition:"all .12s"}}>{label} · {n}</button>
+        );
+        return (
+          <div style={{position:"fixed",inset:0,zIndex:160,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(0,0,0,0.3)",backdropFilter:"blur(4px)",padding:16}} onClick={e=>e.target===e.currentTarget&&setMyVotesOpen(false)}>
+            <div className="fu" style={{background:"#fff",borderRadius:24,width:"100%",maxWidth:460,height:"min(640px, 86vh)",display:"flex",flexDirection:"column",boxShadow:"0 8px 40px rgba(0,0,0,0.12)",overflow:"hidden"}}>
+              <div style={{padding:"22px 22px 12px"}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
+                  <h2 style={{fontSize:20,fontWeight:800,margin:0,letterSpacing:-.4}}>Mis votos</h2>
+                  <button onClick={()=>setMyVotesOpen(false)} style={{padding:8,borderRadius:"50%",border:"none",background:"#f8fafc",cursor:"pointer",display:"flex"}}><X size={16} style={{color:"#94a3b8"}}/></button>
+                </div>
+                <div style={{display:"flex",gap:4,padding:4,borderRadius:999,background:"#f1f5f9"}}>
+                  {tabBtn("up","A favor",ups.length,"#15803d")}
+                  {tabBtn("down","En contra",downs.length,"#b91c1c")}
+                </div>
+              </div>
+              <div style={{flex:1,overflowY:"auto",padding:"4px 14px 18px"}}>
+                {list.length===0 ? (
+                  <p style={{textAlign:"center",color:"#94a3b8",fontSize:14,margin:"40px 0"}}>{myVotesTab==="up"?"Todavía no has votado a favor de nadie.":"Todavía no has votado en contra de nadie."}</p>
+                ) : list.map(p=>{
+                  const v=votes[p.id];
+                  const small=(dir,Icon,color,bg)=>(
+                    <button onClick={()=>handleVote(p.id,dir)} aria-label={dir==="up"?"A favor":"En contra"}
+                      style={{width:34,height:34,borderRadius:"50%",border:`1.5px solid ${v===dir?color:"#e2e8f0"}`,background:v===dir?bg:"#fff",color:v===dir?color:"#94a3b8",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                      <Icon size={17}/>
+                    </button>
+                  );
+                  return (
+                    <div key={p.id} style={{display:"flex",alignItems:"center",gap:12,padding:"10px 8px",borderBottom:"1px solid #f1f5f9"}}>
+                      <button onClick={()=>{setMyVotesOpen(false);openPerson(p);}} style={{display:"flex",alignItems:"center",gap:12,flex:1,minWidth:0,border:"none",background:"transparent",cursor:"pointer",textAlign:"left",padding:0}}>
+                        <Avatar name={p.name} wiki={p.wiki} lang={p.wikiLang} noWiki={p.noWiki} size={42}/>
+                        <span style={{minWidth:0}}>
+                          <span style={{display:"block",fontSize:14,fontWeight:700,color:"#09090b",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{p.name}</span>
+                          <span style={{display:"block",fontSize:12,color:"#94a3b8"}}>{catIcon(fineCat(p))} {catLabel(fineCat(p))} · {fmtFull(p.votes)}</span>
+                        </span>
+                      </button>
+                      {small("up",ChevronUp,"#15803d","#f0fdf4")}
+                      {small("down",ChevronDown,"#b91c1c","#fef2f2")}
+                    </div>
+                  );
+                })}
+              </div>
+              <p style={{margin:0,padding:"10px 22px 16px",fontSize:12,color:"#94a3b8",borderTop:"1px solid #f1f5f9"}}>Pulsa la otra flecha para cambiar tu voto, o la misma para quitarlo.</p>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── CÓMO FUNCIONA ── */}
       {infoOpen && (

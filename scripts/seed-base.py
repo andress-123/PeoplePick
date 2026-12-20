@@ -4,9 +4,9 @@
 #   python3 scripts/seed-base.py            → regenera data/seed.json
 #
 # · Es una estimación de cómo votaría el público (sobre todo español): no son votos reales.
-# · Políticos y periodistas/opinadores con perfil político reciben TODOS la misma base
-#   (EVEN): la web no aparece vacía, pero el orden entre ellos (p. ej. Elecciones 29N)
-#   lo deciden solo los votos reales. Realeza, activismo y religión quedan a 0.
+# · Perfiles políticos (política, realeza, activismo, religión y periodistas u opinadores
+#   con perfil político) reciben TODOS la misma base: la web no aparece vacía, pero el
+#   orden entre ellos lo deciden solo los votos reales.
 # · El bot de X NO usa esta base: sus puestos salen solo de los votos reales.
 # · Para retirarla poco a poco, baja SCALE (0.5, 0.25…) o borra data/seed.json.
 import json, random, pathlib
@@ -19,7 +19,6 @@ people = json.loads((ROOT / "data/people.json").read_text())
 ids = {p["id"]: p for p in people}
 
 SKIP_CATS = {"Politics", "Royalty", "Activism", "Religion"}
-EVEN = 1500  # base idéntica para políticos y periodistas (sin ruido, a propósito)
 SKIP_IDS = set("""
 elon-musk peter-thiel alex-karp rupert-murdoch federico-jimenez-losantos antonio-garcia-ferreras
 el-gran-wyoming ana-rosa-quintana iker-jimenez jordi-evole vicente-valles javier-ruiz inaki-lopez
@@ -274,25 +273,79 @@ for pid, v in BASE.items():
     noisy = v * rng.uniform(0.88, 1.12) + rng.randint(-37, 37)
     seed[pid] = int(round(noisy * SCALE))
 
-# Cola larga: parte del resto recibe unos pocos votos, como en cualquier web con tráfico.
-for p in people:
-    pid = p["id"]
-    if pid in seed or pid in BASE or skip(pid):
+# ── Ajuste final: un ranking apretado, sin números redondos ni repetidos ────────
+# · Se comprime la escala (potencia < 1): la distancia entre perfiles es menor y un
+#   voto se nota más.
+# · Todas las personas tienen base y todas son distintas, salvo los perfiles políticos.
+# · Rivalidades (Messi–Cristiano, Alcaraz–Sinner…) quedan a pocos votos.
+# · Ningún número acaba en 0.
+COMPRESS, TOP = 0.72, 6870
+POLITICAL_BASE = 1537  # base idéntica para perfiles políticos: su orden lo deciden solo los votos reales
+
+def political(p):
+    return p["category"] in SKIP_CATS or p["id"] in SKIP_IDS
+
+raw = {}
+for pid, v in seed.items():
+    if not political(ids[pid]):
+        raw[pid] = v
+for p in people:  # cola larga: quien no tenía base recibe unos pocos votos
+    if p["id"] not in raw and not political(p):
+        n = int(rng.paretovariate(1.4) * 40) + rng.randint(5, 60)
+        raw[p["id"]] = min(n, 1600) if rng.random() > 0.1 else -int(min(n, 900) * rng.uniform(0.2, 0.6))
+
+peak = max(abs(v) for v in raw.values()) ** COMPRESS
+def squeeze(v):
+    return (1 if v >= 0 else -1) * (abs(v) ** COMPRESS) / peak * TOP
+
+val = {pid: squeeze(v) for pid, v in raw.items()}
+
+RIVALS = [
+    ["lionel-messi", "cristiano-ronaldo"],
+    ["carlos-alcaraz", "jannik-sinner"],
+    ["rafael-nadal", "roger-federer"],
+    ["lamine-yamal", "kylian-mbappe"],
+    ["pedri", "jude-bellingham"],
+    ["aitana-bonmati", "alexia-putellas"],
+    ["fernando-alonso", "carlos-sainz"],
+    ["marc-marquez", "valentino-rossi"],
+    ["lewis-hamilton", "max-verstappen"],
+    ["michael-jordan", "lebron-james"],
+    ["pep-guardiola", "jose-mourinho"],
+    ["hansi-flick", "xabi-alonso"],
+    ["florentino-perez", "joan-laporta"],
+    ["rosalia", "aitana"],
+    ["bad-bunny", "quevedo"],
+    ["shakira", "karol-g"],
+    ["taylor-swift", "beyonce"],
+    ["david-broncano", "pablo-motos"],
+    ["ibai-llanos", "rubius", "auronplay", "illojuan"],
+    ["penelope-cruz", "antonio-banderas"],
+    ["leonardo-dicaprio", "brad-pitt"],
+]
+for group in RIVALS:
+    g = [pid for pid in group if pid in val]
+    if len(g) < 2:
         continue
-    r = rng.random()
-    if r < 0.42:
-        n = int(rng.paretovariate(1.6) * 45) + rng.randint(1, 30)
-        n = min(n, 1400)
-        if rng.random() < 0.12:
-            n = -int(n * rng.uniform(0.2, 0.7))
-        seed[pid] = int(n * SCALE)
+    g.sort(key=lambda pid: -val[pid])
+    mean = 0.75 * val[g[0]] + 0.25 * sum(val[pid] for pid in g) / len(g)  # cerca del más popular
+    pos = mean + rng.uniform(15, 40) * (len(g) - 1) / 2
+    for pid in g:
+        val[pid] = pos
+        pos -= rng.uniform(9, 48)
 
-# Políticos y periodistas: exactamente la misma base para todos.
+seed, used = {}, {POLITICAL_BASE}
+for pid, v in sorted(val.items(), key=lambda kv: -kv[1]):
+    n = int(round(v * SCALE)) + rng.randint(-3, 3)
+    while n % 10 == 0 or n in used or n == 0:
+        n -= 1
+    used.add(n)
+    seed[pid] = n
 for p in people:
-    if p["category"] == "Politics" or p["id"] in SKIP_IDS:
-        seed[p["id"]] = int(EVEN * SCALE)
+    if political(p):
+        seed[p["id"]] = int(POLITICAL_BASE * SCALE)
 
-seed = {k: v for k, v in sorted(seed.items(), key=lambda kv: -kv[1]) if v != 0}
+seed = dict(sorted(seed.items(), key=lambda kv: -kv[1]))
 missing = [k for k in BASE if k not in ids]
 (ROOT / "data/seed.json").write_text(json.dumps(seed, ensure_ascii=False, indent=0) + "\n")
 print(f"{len(seed)} personas con base · ids desconocidos ignorados: {missing}")
