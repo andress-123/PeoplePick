@@ -1,0 +1,24 @@
+name: Datos
+# Tareas de datos que necesitan internet abierto (Wikidata). Se lanzan a mano.
+on:
+  workflow_dispatch:
+  push:
+    branches: [base-datos-v2]
+    paths: ["scripts/x-handles.mjs", ".github/workflows/datos.yml"]
+permissions:
+  contents: write
+jobs:
+  handles:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Cuentas de X desde Wikidata
+        run: node scripts/x-handles.mjs
+      - name: Guardar
+        run: |
+          if [ -n "$(git status --porcelain data/x-handles.json)" ]; then
+            git config user.name "peoplepick-bot"; git config user.email "peoplepick-bot@users.noreply.github.com"
+            git add data/x-handles.json && git commit -m "datos: cuentas de X (Wikidata)" && git pull --rebase -q && git push
+          fi
