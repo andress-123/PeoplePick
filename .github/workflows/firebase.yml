@@ -1,0 +1,24 @@
+name: Firebase
+# Publica las reglas de Firestore (tras pasar sus tests) y da de alta a los admins.
+on:
+  push:
+    branches: [main, base-datos-v2]
+    paths: ["firestore.rules", "scripts/firebase-deploy.mjs", ".github/workflows/firebase.yml"]
+  workflow_dispatch:
+concurrency: { group: firebase, cancel-in-progress: false }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - name: Probar las reglas en el emulador
+        run: npm run test:rules
+      - name: Publicar reglas y admins
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/firebase-deploy.mjs
