@@ -41,7 +41,7 @@ jobs:
       - name: Crear el vídeo
         if: github.event.inputs.estado != 'true'
         env:
-          TIKTOK_MODE: ${{ github.event_name == 'push' && 'simulacion' || github.event.inputs.modo || vars.TIKTOK_MODE || 'activo' }}
+          TIKTOK_MODE: ${{ github.event_name == 'push' && 'simulacion' || github.event.inputs.modo || vars.TIKTOK_MODE || 'borrador' }}
           SITE_URL: ${{ vars.SITE_URL }}
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
           ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
