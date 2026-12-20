@@ -900,8 +900,8 @@ export default function App() {
             allOption={{label:"Todo el mundo",icon:"🌍",count:countryOptions.reduce((t,o)=>t+o.count,0)}}
             onSelect={setFilterCountry} onClear={()=>setFilterCountry(ALL)}
             onOpenChange={v=>{anyPickerOpen.current=v;if(v){setNavHidden(false);clearTimeout(hideTimer.current);}}}/>
-          {(filterCat!==ALL||filterCountry!==DEFAULT_COUNTRY) && (
-            <button onClick={()=>{setFilterCat(ALL);setFilterCountry(DEFAULT_COUNTRY);}}
+          {(filterCat!==ALL||filterCountry!==ALL) && (
+            <button onClick={()=>{setFilterCat(ALL);setFilterCountry(ALL);}}
               style={{marginLeft:"auto",fontSize:11,fontWeight:600,color:"#94a3b8",border:"none",background:"transparent",cursor:"pointer",whiteSpace:"nowrap"}}>
               Restablecer
             </button>
