@@ -12,7 +12,9 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { withVotes, rankPeople, pathForFilters, ALL } from "../../src/ranking.js";
 import { fetchCounts } from "../lib.js";
-import { fetchPhoto } from "../card.js";
+import satori from "satori";
+import { Resvg } from "@resvg/resvg-js";
+import { fetchPhoto, FONTS } from "../card.js";
 import { planToday, overtakeCaption, captionFor, TOP_TITLE } from "./plan.js";
 import { snapshot, findOvertakes } from "./events.js";
 import { overtakeScene, topScene, renderVideo, renderFrame } from "./video.js";
@@ -38,9 +40,23 @@ const madrid = () => {
 };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+// Comprueba que satori sabe dibujar la foto (algunas miniaturas vienen en formatos que no lee);
+// si no, se usan las iniciales.
+async function usable(photo) {
+  if (!photo) return null;
+  try {
+    const svg = await satori({ type: "img", props: { src: photo.dataUri, width: 64, height: 64 } }, { width: 64, height: 64, fonts: FONTS });
+    new Resvg(svg).render();
+    return photo;
+  } catch { return null; }
+}
+
 async function photosFor(ids, byId) {
   const photos = {};
-  for (const id of ids) photos[id] = await fetchPhoto(byId[id]).catch(() => null);
+  for (const id of ids) {
+    photos[id] = await usable(await fetchPhoto(byId[id]).catch(() => null));
+    if (!photos[id]) console.log(`· Sin foto utilizable para ${id}: van sus iniciales`);
+  }
   return photos;
 }
 
