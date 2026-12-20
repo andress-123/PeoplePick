@@ -107,6 +107,26 @@ export const slugify = s => String(s).normalize("NFKD").replace(/[\u0300-\u036f]
   .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 export const countrySlug = c => slugify(countryName(c));
 
+// ── Orden en los selectores: lo más buscado primero ──────────────────────────
+// Categorías y países que más interesan al público (España y Latinoamérica).
+// Lo que no está en la lista va detrás, por número de personas.
+export const CATEGORY_PRIORITY = [
+  "futbol", "internet", "urbano", "pop", "television", "cine", "politica", "tenis", "motor",
+  "baloncesto", "lucha", "flamenco", "rock", "gastronomia", "moda", "empresa", "tecnologia",
+  "ciencia", "realeza", "historia", "literatura", "arte",
+];
+export const COUNTRY_PRIORITY = [
+  "Spain", "Argentina", "Mexico", "Colombia", "USA", "France", "UK", "Brazil", "Italy", "Portugal",
+  "Germany", "Chile", "Uruguay", "Venezuela", "Peru", "Puerto Rico", "Cuba", "Dominican Republic",
+];
+export function byPriority(list, priority, keyOf, countOf) {
+  const rank = new Map(priority.map((k, i) => [k, i]));
+  return [...list].sort((a, b) => {
+    const ra = rank.has(keyOf(a)) ? rank.get(keyOf(a)) : Infinity, rb = rank.has(keyOf(b)) ? rank.get(keyOf(b)) : Infinity;
+    return ra - rb || countOf(b) - countOf(a);
+  });
+}
+
 // ── Grupos para el selector de categorías ────────────────────────────────────
 export const CATEGORY_GROUPS = [
   { label: "Deporte",            broad: ["Sports"] },

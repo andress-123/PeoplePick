@@ -5,7 +5,7 @@ import PEOPLE_DATA from "../data/people.json";
 import SEED_VOTES from "../data/seed.json"; // base de arranque simulada (scripts/seed-base.py); se suma a los votos reales
 import { db, auth, googleProvider, firebaseReady } from "./firebase.js";
 import { applyVote, nextValue, VALUE, ANON_LIMIT } from "./voteOps.js";
-import { CATEGORIES, fineCat, catLabel, catIcon, broadFor, countryName, COUNTRY_ES, filtersFromPath, pathForFilters, rankPeople, withVotes, ALL, DEFAULT_COUNTRY, CATEGORY_GROUPS } from "./ranking.js";
+import { CATEGORIES, fineCat, catLabel, catIcon, broadFor, countryName, COUNTRY_ES, filtersFromPath, pathForFilters, rankPeople, withVotes, ALL, DEFAULT_COUNTRY, CATEGORY_PRIORITY, COUNTRY_PRIORITY, byPriority } from "./ranking.js";
 import { makeVoteImage } from "./voteCard.js";
 import { CONTACT_EMAIL } from "./site.js";
 import { doc, onSnapshot, collection, query, where, getDocs, getDoc, setDoc, deleteDoc, addDoc, serverTimestamp } from "firebase/firestore";
@@ -584,14 +584,14 @@ export default function App() {
   const catOptions = useMemo(()=>{
     const inCountry = filterCountry===ALL ? people : people.filter(p=>p.country===filterCountry);
     const n = {}; inCountry.forEach(p=>{ const c=fineCat(p); n[c]=(n[c]||0)+1; });
-    const groupOf = slug => CATEGORY_GROUPS.find(g=>g.broad.includes(broadFor(slug)))?.label || "Otros";
-    return CATEGORIES.filter(c=>n[c.slug]).map(c=>({ value:c.slug, label:c.label, icon:c.icon, count:n[c.slug], group:groupOf(c.slug) }));
+    const opts = CATEGORIES.filter(c=>n[c.slug]).map(c=>({ value:c.slug, label:c.label, icon:c.icon, count:n[c.slug] }));
+    return byPriority(opts, CATEGORY_PRIORITY, o=>o.value, o=>o.count);
   },[people,filterCountry]);
   const countryOptions = useMemo(()=>{
     const inCat = filterCat===ALL ? people : people.filter(p=>fineCat(p)===filterCat);
     const n = {}; inCat.forEach(p=>{ if(p.country && p.country!=="—") n[p.country]=(n[p.country]||0)+1; });
-    return Object.entries(n).sort((a,b)=>b[1]-a[1]||countryName(a[0]).localeCompare(countryName(b[0]),"es"))
-      .map(([c,count])=>({ value:c, label:countryName(c), icon:<Flag country={c} size={18}/>, count }));
+    const opts = Object.entries(n).map(([c,count])=>({ value:c, label:countryName(c), icon:<Flag country={c} size={18}/>, count }));
+    return byPriority(opts, COUNTRY_PRIORITY, o=>o.value, o=>o.count);
   },[people,filterCat]);
   const allCats      = useMemo(()=>{ const used=new Set(people.map(fineCat)); return [ALL,...CATEGORIES.map(c=>c.slug).filter(s=>used.has(s))]; },[people]);
   const allCountries = useMemo(()=>[ALL,...[...new Set(people.map(p=>p.country).filter(Boolean))].sort((a,b)=>countryName(a).localeCompare(countryName(b),"es"))],[people]);
@@ -889,7 +889,7 @@ export default function App() {
           </button>
           <FilterPicker label="Categoría" title="Categorías" searchPlaceholder="Buscar categoría…"
             value={filterCat} isActive={filterCat!==ALL} activeIcon={<span>{catIcon(filterCat)}</span>} activeLabel={catLabel(filterCat)}
-            options={catOptions} groups={CATEGORY_GROUPS} layout="grid"
+            options={catOptions} layout="grid"
             allOption={{label:"Todas las categorías",icon:"🏷",count:catOptions.reduce((t,o)=>t+o.count,0)}}
             onSelect={setFilterCat} onClear={()=>setFilterCat(ALL)}
             onOpenChange={v=>{anyPickerOpen.current=v;if(v){setNavHidden(false);clearTimeout(hideTimer.current);}}}/>
