@@ -91,7 +91,7 @@ export async function makeVoteImage({ person, dir, rank, photoUrl, credit, host 
   const size = fitFont(ctx, person.name, W - 160, 104, 900, 64);
   ctx.font = `900 ${size}px Inter, system-ui, sans-serif`;
   const nameLines = wrap(ctx, person.name, W - 160).slice(0, 2);
-  let y = 1100;
+  let y = 1130;
   for (const line of nameLines) { ctx.fillText(line, W / 2, y); y += size * 1.08; }
 
   // Categoría · país
