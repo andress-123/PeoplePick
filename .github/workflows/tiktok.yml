@@ -24,7 +24,11 @@ jobs:
   run:
     runs-on: ubuntu-latest
     steps:
+      # Siempre la última versión de la rama (no la del momento en que se lanzó):
+      # así cada pasada ve el historial que dejó la anterior y nunca repite vídeo.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || github.ref_name }}
       - uses: actions/setup-node@v4
         with: { node-version: 20, cache: npm }
       - run: npm ci
