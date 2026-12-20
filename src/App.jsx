@@ -1092,12 +1092,12 @@ export default function App() {
             </div>
             <ul style={{margin:0,padding:"0 0 0 18px",color:"#334155",fontSize:14,lineHeight:1.55,display:"flex",flexDirection:"column",gap:10}}>
               <li style={{listStyle:"disc",background:"none"}}>Tienes un voto por persona: flecha arriba o flecha abajo. Puedes cambiarlo o quitarlo cuando quieras.</li>
-              <li style={{listStyle:"disc",background:"none"}}>Los {ANON_LIMIT} primeros votos no necesitan cuenta. Para seguir, entras con Google. Nadie ve a quién votas.</li>
+              <li style={{listStyle:"disc",background:"none"}}>Nadie ve a quién votas, salvo que tú lo compartas.</li>
               <li style={{listStyle:"disc",background:"none"}}>El ranking parte de una estimación inicial de votos que se va diluyendo con los votos de la gente.</li>
               <li style={{listStyle:"disc",background:"none"}}>¿Echas de menos a alguien? Sugiérelo con el botón +.</li>
-              <li style={{listStyle:"disc",background:"none"}}>¿Apareces aquí y prefieres no estar? {CONTACT_EMAIL ? <>Escríbenos a <a href={`mailto:${CONTACT_EMAIL}`} style={{color:"#2563eb"}}>{CONTACT_EMAIL}</a></> : "Escríbenos"} y te quitamos.</li>
             </ul>
-            <p style={{margin:"20px 0 0",fontSize:12,color:"#94a3b8",display:"flex",gap:14}}>
+            <p style={{margin:"20px 0 0",fontSize:12,color:"#94a3b8",display:"flex",gap:14,flexWrap:"wrap"}}>
+              {CONTACT_EMAIL && <a href={`mailto:${CONTACT_EMAIL}`} style={{color:"#64748b"}}>Contacto</a>}
               <a href="/aviso-legal.html" style={{color:"#64748b"}}>Aviso legal</a>
               <a href="/privacidad.html" style={{color:"#64748b"}}>Privacidad</a>
             </p>
