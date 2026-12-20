@@ -41,7 +41,8 @@ export async function upload(buffer, filename, contentType) {
 async function privacyFor(accountId) {
   try {
     const info = await call(`/accounts/${accountId}/tiktok/creator-info?mediaType=video`);
-    const opts = info.privacy_level_options || info.privacyLevelOptions || info.data?.privacy_level_options || [];
+    const raw = info.privacyLevels || info.privacy_level_options || info.privacyLevelOptions || [];
+    const opts = raw.map(o => (typeof o === "string" ? o : o.value)).filter(Boolean);
     if (opts.length && !opts.includes("PUBLIC_TO_EVERYONE")) {
       console.log(`· TikTok no permite publicar en público con esta cuenta (opciones: ${opts.join(", ")})`);
       return opts[0];
