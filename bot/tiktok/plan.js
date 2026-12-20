@@ -115,3 +115,68 @@ export function overtakeCaption(ev, people, site = "peoplepick.app") {
   const tag = ev.niche === ALL ? "#famosos" : "#" + (NICHE_TAGS[ev.niche] || ev.niche);
   return `${text}\n\n¿Quieres cambiarlo? Vota ya en ${site}${ev.path}\n\n${tag} #ranking #peoplepick`;
 }
+
+// ── Formatos de vídeo (rotan por franja horaria) ─────────────────────────────
+const recentIds = (state, date, days) => new Set((state.posts || []).filter(p => daysBetween(p.date, date) < days).flatMap(p => p.people || []));
+const recentNiches = (state, date, days) => new Set((state.posts || []).filter(p => daysBetween(p.date, date) < days).map(p => p.niche || (p.key || "").split("|")[0]));
+const rotate = (date, salt = 0) => NICHES.map((_, i) => NICHES[(dayIndex(date) * 5 + salt + i) % NICHES.length]);
+const clean = n => n.replace(/\s*\(.*?\)/g, "");
+const tagFor = niche => niche === ALL ? "#famosos" : "#" + (NICHE_TAGS[niche] || niche);
+const listName = (niche, country) => `el ranking de ${catLabel(niche)} ${country === ALL ? "mundial" : `de ${countryName(country)}`}`;
+const tail = (site, path, niche) => `\n\n¿Quieres cambiarlo? Vota ya en ${site}${path}\n\n${tagFor(niche)} #ranking #peoplepick`;
+
+/** Cara a cara: dos vecinos del top 6 de un nicho con muy poca distancia. */
+export function pickDuel(people, date, state) {
+  const used = recentIds(state, date, 10), usedN = recentNiches(state, date, 2);
+  let best = null;
+  for (const niche of rotate(date, 1)) {
+    if (usedN.has(niche)) continue;
+    for (const country of ["Spain", ALL]) {
+      const list = rankPeople(people, { cat: niche, country }).slice(0, 6);
+      for (let i = 0; i + 1 < list.length; i++) {
+        const [a, b] = [list[i], list[i + 1]];
+        if (used.has(a.id) || used.has(b.id) || isPolitical(a) || isPolitical(b) || a.country !== b.country && country === "Spain") continue;
+        const gap = (a.votes - b.votes) / Math.max(1, a.votes);
+        if (!best || gap < best.gap) best = { gap, niche, country, a: a.id, b: b.id, ranks: { [a.id]: a.rank, [b.id]: b.rank } };
+      }
+    }
+    if (best) break;
+  }
+  return best;
+}
+
+/** ¿En qué puesto está?: alguien conocido entre el puesto 6 y el 14 de su nicho en España. */
+export function pickWhere(people, date, state) {
+  const used = recentIds(state, date, 14), usedN = recentNiches(state, date, 2);
+  for (const niche of rotate(date, 2)) {
+    if (usedN.has(niche)) continue;
+    const list = rankPeople(people, { cat: niche, country: "Spain" });
+    if (list.length < 10) continue;
+    const pick = list.slice(5, 14).find(p => !used.has(p.id) && !isPolitical(p));
+    if (pick) return { niche, country: "Spain", ids: list.slice(0, Math.min(list.length, 20)).map(p => p.id), target: pick.id, rank: pick.rank };
+  }
+  return null;
+}
+
+/** España contra el mundo: nichos donde el nº1 de España no es el del mundo. */
+export function pickSpainWorld(people, date, state) {
+  const usedN = recentNiches(state, date, 3);
+  for (const niche of rotate(date, 3)) {
+    if (usedN.has(niche)) continue;
+    const es = rankPeople(people, { cat: niche, country: "Spain" }).slice(0, 3);
+    const wo = rankPeople(people, { cat: niche, country: ALL }).slice(0, 3);
+    if (es.length < 3 || wo.length < 3 || es[0].id === wo[0].id) continue;
+    return { niche, country: ALL, spain: es.map(p => p.id), world: wo.map(p => p.id) };
+  }
+  return null;
+}
+
+export function duelCaption(d, P, site) {
+  return `${clean(P[d.a].name)} y ${clean(P[d.b].name)} están casi empatados en ${listName(d.niche, d.country)} de PeoplePick. ¿Quién crees que va por delante?` + tail(site, d.path, d.niche);
+}
+export function whereCaption(w, P, site) {
+  return `¿En qué puesto pondrías a ${clean(P[w.target].name)} en ${listName(w.niche, w.country)}? En PeoplePick va el ${w.rank}º.` + tail(site, w.path, w.niche);
+}
+export function spainWorldCaption(x, P, site) {
+  return `${catLabel(x.niche)}: en España el nº1 de PeoplePick es ${clean(P[x.spain[0]].name)}; en el mundo, ${clean(P[x.world[0]].name)}.` + tail(site, x.path, x.niche);
+}

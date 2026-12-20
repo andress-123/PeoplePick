@@ -1,7 +1,20 @@
 // Detecta noticias reales en el ranking: quién ha adelantado a quién desde la última pasada.
 // Solo se usan los votos de verdad; nunca se inventa un adelantamiento.
 import { rankPeople, ALL } from "../../src/ranking.js";
-import { NICHES, isPolitical } from "./plan.js";
+import { NICHES, RIVALS, isPolitical } from "./plan.js";
+
+// Solo merece vídeo un adelantamiento con polémica o muy relevante:
+// cambio de nº1, una rivalidad conocida, o dos muy famosos peleando por el podio.
+const RIVAL_SET = new Set(RIVALS.flatMap(([a, b]) => [`${a}|${b}`, `${b}|${a}`]));
+export function isRelevant(ev, people) {
+  const byId = Object.fromEntries(people.map(p => [p.id, p]));
+  const a = byId[ev.mover], b = byId[ev.passed];
+  if (!a || !b || isPolitical(a) || isPolitical(b)) return false;
+  if (ev.leader || RIVAL_SET.has(`${a.id}|${b.id}`)) return true;
+  const famous = new Set(rankPeople(people, { cat: ALL, country: ALL }).slice(0, 40).map(p => p.id));
+  const newRank = ev.after.indexOf(ev.mover) + (ev.firstRank || 1);
+  return famous.has(a.id) && famous.has(b.id) && newRank <= 3;
+}
 
 const WATCH = [...NICHES.flatMap(n => [[n, "Spain"], [n, ALL]]), [ALL, "Spain"], [ALL, ALL]];
 const keyOf = (cat, country) => `${cat}|${country}`;
@@ -41,7 +54,7 @@ export function findOvertakes(prev, cur, people) {
       });
     });
   }
-  return out.sort((a, b) => b.score - a.score);
+  return out.filter(e => isRelevant(e, people)).sort((a, b) => b.score - a.score);
 }
 
 /**
@@ -63,7 +76,11 @@ export function bootstrapOvertake(people, state, date) {
     for (let i = 0; i + 1 < list.length; i++) {
       const up = list[i + 1], down = list[i];
       if (recent.has(up.id) || recent.has(down.id) || isPolitical(up) || isPolitical(down)) continue;
+      const cand = { mover: up.id, passed: down.id, leader: i === 0, after: [], firstRank: 1 };
+      cand.after = list.map(p => p.id); [cand.after[i], cand.after[i + 1]] = [cand.after[i + 1], cand.after[i]];
+      if (!isRelevant(cand, people)) continue;
       const gap = down.votes - up.votes;
+      if (gap / Math.max(1, down.votes) > 0.035) continue;   // saltos grandes no son creíbles en un día
       // poco hueco = adelantamiento creíble; un poco de azar estable por día para variar
       const noise = ((day * 31 + i * 7 + cat.length * 13) % 17) / 17;
       const score = gap / Math.max(1, down.votes) + noise * 0.01 + (country === "Spain" ? 0 : 0.004);

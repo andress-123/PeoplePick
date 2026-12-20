@@ -44,15 +44,16 @@ function arrow(dir, size, color) {
 }
 
 const ROW_H = 164;
-function row(person, photo, rank, { mark = null, markAmt = 0, glow = 0 } = {}) {
+function row(person, photo, rank, { mark = null, markAmt = 0, glow = 0, compact = false } = {}) {
+  const rh = compact ? 132 : ROW_H, av = compact ? 92 : 116;
   const flag = flagDataUri(person.country);
   // fondo opaco (las filas se cruzan al adelantar): del blanco al verde o rojo suave
   const mix = (c, a) => `rgb(${c.map(v => Math.round(255 + (v - 255) * a)).join(",")})`;
   const tint = mark === "up" ? mix([236, 253, 243], glow) : mark === "down" ? mix([254, 242, 242], glow) : "#ffffff";
   const markColor = mark === "up" ? UP : DOWN;
-  return h("div", { width: "100%", height: ROW_H, alignItems: "center", padding: "0 28px", background: tint, borderBottom: `2px solid ${LINE}` }, [
+  return h("div", { width: "100%", height: rh, alignItems: "center", padding: "0 28px", background: tint, borderBottom: `2px solid ${LINE}` }, [
     rankBadge(rank),
-    h("div", { marginLeft: 24, marginRight: 24 }, [avatar(person, photo, 116)]),
+    h("div", { marginLeft: 24, marginRight: 24 }, [avatar(person, photo, av)]),
     h("div", { flexDirection: "column", flex: 1, minWidth: 0 }, [
       h("div", { fontSize: clean(person.name).length > 17 ? 38 : 46, fontWeight: 800, color: INK, letterSpacing: -1, lineHeight: 1.1 }, clean(person.name)),
       h("div", { marginTop: 10, alignItems: "center", gap: 10, fontSize: 27, fontWeight: 500, color: "#6b7280" }, [
@@ -86,9 +87,9 @@ function headline(lines, t, start = 0) {
 }
 
 // La cabecera y la llamada a votar comparten hueco: así nada cae bajo los textos de TikTok.
-function topSlot(lines, path, t, ctaAt) {
+function topSlot(lines, path, t, ctaAt, height = 330) {
   const out = easeInOut(prog(t, ctaAt - 0.35, ctaAt));
-  return h("div", { position: "relative", width: "100%", height: 330, marginTop: 44 }, [
+  return h("div", { position: "relative", width: "100%", height, marginTop: 44 }, [
     h("div", { position: "absolute", left: 0, top: 0, opacity: 1 - out, transform: `translateY(${-out * 30}px)` }, [headline(lines, t, 0.05)]),
     h("div", { position: "absolute", left: 0, top: 40 }, [cta(path, t, ctaAt)]),
   ]);
@@ -103,11 +104,11 @@ function cta(path, t, start) {
   ]);
 }
 
-function card(niche, country, rowsEls, height) {
-  const where = country === ALL ? "Todo el mundo" : countryName(country);
+function card(niche, country, rowsEls, height, label) {
+  const where = label || (country === ALL ? "Todo el mundo" : countryName(country));
   return h("div", { flexDirection: "column", width: "100%", background: "#fff", borderRadius: 40, border: "2px solid #e5e9f0", overflow: "hidden" }, [
     h("div", { padding: "28px 34px", gap: 14, borderBottom: `2px solid ${LINE}` }, [filterPill(catLabel(niche)), filterPill(where)]),
-    h("div", { position: "relative", width: "100%", height }, rowsEls),
+    h("div", { position: "relative", width: "100%", height, overflow: "hidden" }, rowsEls),
   ]);
 }
 
@@ -180,6 +181,94 @@ export function topScene(ev, photos) {
       h("div", { marginTop: 20 }, [card(ev.niche, ev.country, rowsEls, ev.ids.length * ROW_H)]),
     ]);
   };
+  return { duration, draw };
+}
+
+/** Cara a cara: dos rivales pegados. Primero la pregunta, luego los puestos. ev = { niche, country, path, a, b, ranks, people } (a va delante) */
+export function duelScene(ev, photos) {
+  const P = ev.people, A = P[ev.a], B = P[ev.b];
+  const lines = [{ text: "Cara a cara en PeoplePick", size: 34, weight: 700, color: BLUE }, { text: "¿Quién va", gap: 18 }, { text: "por delante?" }];
+  const duration = 9.5, revealAt = 3.4;
+  const where = ev.country === ALL ? "en el mundo" : `en ${countryName(ev.country)}`;
+  const side = (p, i, t) => {
+    const x = easeOut(prog(t, 0.5 + i * 0.15, 1.1 + i * 0.15));
+    const r = smooth(prog(t, revealAt + i * 0.25, revealAt + 0.6 + i * 0.25));
+    const win = i === 0;
+    const ring = win ? `rgba(22,163,74,${r})` : "rgba(0,0,0,0)";
+    const flag = flagDataUri(p.country);
+    return h("div", { flexDirection: "column", alignItems: "center", width: 400, opacity: x, transform: `translateY(${Math.round((1 - x) * 40)}px)` }, [
+      h("div", { width: 312, height: 312, borderRadius: 156, alignItems: "center", justifyContent: "center", border: `8px solid ${ring}` }, [avatar(p, photos[p.id], 280)]),
+      h("div", { marginTop: 26, fontSize: clean(p.name).length > 14 ? 40 : 48, fontWeight: 800, letterSpacing: -1.5, textAlign: "center", justifyContent: "center", lineHeight: 1.08 }, clean(p.name)),
+      h("div", { marginTop: 12, alignItems: "center", gap: 10, fontSize: 27, color: "#6b7280", fontWeight: 500 }, [
+        ...(flag ? [{ type: "img", props: { src: flag, width: 33, height: 22, style: { borderRadius: 3 } } }] : []), h("div", {}, countryName(p.country))]),
+      h("div", { marginTop: 26, alignItems: "center", gap: 18, opacity: r, transform: `translateY(${Math.round((1 - r) * 24)}px)` }, [
+        h("div", { fontSize: 110, fontWeight: 900, letterSpacing: -4, lineHeight: 1, color: MEDAL[ev.ranks[p.id]] || INK }, `${ev.ranks[p.id]}º`),
+        ...(win ? [h("div", { width: 72, height: 72, borderRadius: 22, border: `3px solid ${UP}`, background: "#f0fdf4", alignItems: "center", justifyContent: "center" }, [arrow("up", 42, UP)])] : []),
+      ]),
+    ]);
+  };
+  const draw = t => {
+    const foot = smooth(prog(t, revealAt + 0.8, revealAt + 1.4));
+    return frame([
+      brand(),
+      topSlot(lines, ev.path, t, 6.2),
+      h("div", { marginTop: 20, flexDirection: "column", width: "100%", background: "#fff", borderRadius: 40, border: "2px solid #e5e9f0", overflow: "hidden" }, [
+        h("div", { padding: "28px 34px", gap: 14, borderBottom: `2px solid ${LINE}` }, [filterPill(catLabel(ev.niche)), filterPill(ev.country === ALL ? "Todo el mundo" : countryName(ev.country))]),
+        h("div", { padding: "44px 20px 40px", justifyContent: "space-around", alignItems: "flex-start" }, [side(A, 0, t), side(B, 1, t)]),
+        h("div", { height: 92, alignItems: "center", justifyContent: "center", borderTop: `2px solid ${LINE}`, fontSize: 32, fontWeight: 700, color: MUTED, opacity: foot }, `Les separan muy pocos votos ${where}`),
+      ]),
+    ]);
+  };
+  return { duration, draw };
+}
+
+/** ¿En qué puesto está? La lista baja hasta su fila. ev = { niche, country, path, ids:[lista entera], target, people } */
+export function whereScene(ev, photos) {
+  const P = ev.people, idx = ev.ids.indexOf(ev.target), T = P[ev.target];
+  const lines = [{ text: "Ranking de PeoplePick", size: 34, weight: 700, color: BLUE }, { text: "¿En qué puesto", gap: 18 }, { text: `está ${clean(T.name)}?` }];
+  const VIEW = 5, duration = 10;
+  const endOffset = Math.max(0, Math.min(idx - 2, ev.ids.length - VIEW)) * ROW_H;
+  const draw = t => {
+    const sc = smooth(prog(t, 2.0, 4.4));
+    const off = Math.round(endOffset * sc);
+    const hl = prog(t, 4.6, 5.1);
+    const rowsEls = [];
+    ev.ids.forEach((id, i) => {
+      const y = i * ROW_H - off;
+      if (y < -ROW_H || y > VIEW * ROW_H) return;
+      const appear = easeOut(prog(t, 0.5 + Math.min(i, 5) * 0.08, 1.0 + Math.min(i, 5) * 0.08));
+      const me = id === ev.target;
+      rowsEls.push(h("div", { position: "absolute", left: 0, top: y, width: "100%", opacity: appear, transform: `translateX(${Math.round((1 - appear) * 60)}px)` },
+        [row(P[id], photos[id], i + 1, me ? { mark: "up", markAmt: hl, glow: hl } : {})]));
+    });
+    return frame([
+      brand(),
+      topSlot(lines, ev.path, t, 6.8),
+      h("div", { marginTop: 20 }, [card(ev.niche, ev.country, rowsEls, VIEW * ROW_H)]),
+    ]);
+  };
+  return { duration, draw };
+}
+
+/** España contra el mundo: top 3 del mismo nicho en España y en el mundo. ev = { niche, path, spain:[ids], world:[ids], people } */
+export function spainWorldScene(ev, photos) {
+  const P = ev.people;
+  const lines = [{ text: `${catLabel(ev.niche)} · Ranking de PeoplePick`, size: 34, weight: 700, color: BLUE }, { text: "España", gap: 14 }, { text: "contra el mundo" }];
+  const duration = 10;
+  const block = (ids, label, country, start, t) => {
+    const rowsEls = ids.map((id, i) => {
+      const x = easeOut(prog(t, start + i * 0.3, start + 0.5 + i * 0.3));
+      return h("div", { position: "absolute", left: 0, top: i * 132, width: "100%", opacity: x, transform: `translateX(${Math.round((1 - x) * 60)}px)` },
+        [row(P[id], photos[id], i + 1, { compact: true, ...(i === 0 ? { mark: "up", markAmt: prog(t, start + 0.4, start + 0.8), glow: prog(t, start + 0.4, start + 0.8) } : {}) })]);
+    });
+    return card(ev.niche, country, rowsEls, ids.length * 132, label);
+  };
+  const draw = t => frame([
+    brand(),
+    topSlot(lines, ev.path, t, 6.8, 300),
+    h("div", { marginTop: 10 }, [block(ev.spain, "España", "Spain", 1.0, t)]),
+    h("div", { marginTop: 22 }, [block(ev.world, "Todo el mundo", ALL, 2.6, t)]),
+  ]);
   return { duration, draw };
 }
 

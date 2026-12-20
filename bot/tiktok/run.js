@@ -8,16 +8,16 @@
 //     borrador:   además los manda a tu bandeja de TikTok, y los publicas tú desde la app
 //     activo:     además los publica directamente
 //
-// Reglas: nada de política, sin cifras de votos, nadie repetido en 14 días (salvo noticias), máx. 2 al día.
+// Reglas: nada de política, sin cifras de votos, sin repetir personas ni nichos seguidos, 5 formatos al día por franjas.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { withVotes, mergeSeed, rankPeople, pathForFilters, countryName, ALL } from "../../src/ranking.js";
 import { fetchCounts } from "../lib.js";
 import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
 import { fetchPhoto, FONTS } from "../card.js";
-import { planToday, overtakeCaption, captionFor, TOP_NOUN } from "./plan.js";
+import { planToday, overtakeCaption, captionFor, TOP_NOUN, pickDuel, pickWhere, pickSpainWorld, duelCaption, whereCaption, spainWorldCaption } from "./plan.js";
 import { snapshot, findOvertakes, bootstrapOvertake } from "./events.js";
-import { overtakeScene, topScene, renderVideo, renderFrame } from "./video.js";
+import { overtakeScene, topScene, duelScene, whereScene, spainWorldScene, renderVideo, renderFrame } from "./video.js";
 import { postVideo } from "./zernio.js";
 
 const ROOT = new URL("../../", import.meta.url);
@@ -26,8 +26,15 @@ const STATE = new URL("bot/tiktok-state.json", ROOT);
 const MODE = (process.env.TIKTOK_MODE || "simulacion").toLowerCase();
 const DEMO = process.argv.includes("--demo");
 const SITE = (process.env.SITE_URL || "https://peoplepick.app").replace(/^https?:\/\//, "");
-const CLOSE_HOUR = Number(process.env.TIKTOK_CLOSE_HOUR || 19);   // si a esta hora no ha salido nada, top 5
-const MAX_PER_DAY = 2;
+const MAX_PER_DAY = Number(process.env.TIKTOK_MAX_PER_DAY || 6);
+// Franjas (hora de Madrid desde la que vale cada formato). Cada pasada hace la primera franja pendiente.
+const SLOTS = [
+  { from: 9, kind: "duelo" },
+  { from: 12, kind: "adelantamiento" },
+  { from: 15, kind: "puesto" },
+  { from: 18, kind: "top" },
+  { from: 21, kind: "espana-mundo" },
+];
 
 const people = JSON.parse(readFileSync(new URL("data/people.json", ROOT), "utf8"));
 const DRIFT = new URL("data/seed-drift.json", ROOT);
@@ -36,7 +43,6 @@ const seed = mergeSeed(JSON.parse(readFileSync(new URL("data/seed.json", ROOT), 
 // Arranque: mientras no haya tráfico, el bot provoca un adelantamiento al día en la base de arranque
 // (TIKTOK_BOOTSTRAP=false lo apaga cuando haya votos reales suficientes).
 const BOOTSTRAP = (process.env.TIKTOK_BOOTSTRAP || "true") !== "false";
-const BOOTSTRAP_HOUR = Number(process.env.TIKTOK_BOOTSTRAP_HOUR || 13);
 const state = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : { posts: [] };
 state.posts ||= [];
 
@@ -71,7 +77,7 @@ async function overtakePiece(ev, ranked, byId) {
   ev.path = pathForFilters({ cat: ev.niche, country: ev.country });
   ev.people = byId;
   const photos = await photosFor(ev.before, byId);
-  return { kind: "adelantamiento", scene: overtakeScene(ev, photos), caption: overtakeCaption(ev, ranked, SITE),
+  return { kind: "adelantamiento", niche: ev.niche, scene: overtakeScene(ev, photos), caption: overtakeCaption(ev, ranked, SITE),
     people: [ev.mover, ev.passed], key: `${ev.key}|${ev.mover}>${ev.passed}`, label: `${byId[ev.mover].name} → ${byId[ev.passed].name} (${ev.key})` };
 }
 
@@ -82,7 +88,27 @@ async function topPiece(niche, country, ranked, byId) {
   const plan = { format: "top", niche, country, people: ids.map(id => byId[id]), path };
   const ev = { niche, country, path, ids, people: byId, kicker: "Ranking de PeoplePick",
     title: [`Top 5 ${TOP_NOUN[niche] || "del ranking"}`, country === ALL ? "del mundo" : `de ${countryName(country)}`] };
-  return { kind: "top", scene: topScene(ev, photos), caption: captionFor(plan, SITE), people: ids, key: `top|${niche}|${country}`, label: `Top 5 ${niche}` };
+  return { kind: "top", niche, scene: topScene(ev, photos), caption: captionFor(plan, SITE), people: ids, key: `top|${niche}|${country}`, label: `Top 5 ${niche}` };
+}
+
+async function duelPiece(d, ranked, byId) {
+  d.path = pathForFilters({ cat: d.niche, country: d.country });
+  const photos = await photosFor([d.a, d.b], byId);
+  return { kind: "duelo", niche: d.niche, scene: duelScene({ ...d, people: byId }, photos), caption: duelCaption(d, byId, SITE),
+    people: [d.a, d.b], key: `duelo|${d.niche}|${d.a}|${d.b}`, label: `Cara a cara ${byId[d.a].name} · ${byId[d.b].name}` };
+}
+async function wherePiece(w, ranked, byId) {
+  w.path = pathForFilters({ cat: w.niche, country: w.country });
+  const i = w.ids.indexOf(w.target);
+  const photos = await photosFor(w.ids.slice(0, Math.min(w.ids.length, i + 4)), byId);
+  return { kind: "puesto", niche: w.niche, scene: whereScene({ ...w, people: byId }, photos), caption: whereCaption(w, byId, SITE),
+    people: [w.target], key: `puesto|${w.niche}|${w.target}`, label: `¿En qué puesto está ${byId[w.target].name}?` };
+}
+async function spainWorldPiece(x, ranked, byId) {
+  x.path = pathForFilters({ cat: x.niche, country: ALL });
+  const photos = await photosFor([...x.spain, ...x.world], byId);
+  return { kind: "espana-mundo", niche: x.niche, scene: spainWorldScene({ ...x, people: byId }, photos), caption: spainWorldCaption(x, byId, SITE),
+    people: [...x.spain, ...x.world], key: `espana-mundo|${x.niche}`, label: `España contra el mundo · ${x.niche}` };
 }
 
 async function writePiece(piece, name) {
@@ -130,6 +156,10 @@ async function main() {
     const after2 = [...yt]; [after2[2], after2[3]] = [after2[3], after2[2]];
     items.push(await writePiece(await overtakePiece({ key: "internet|Spain", niche: "internet", country: "Spain", before: yt, after: after2, mover: after2[2], passed: after2[3], leader: false, firstRank: 1 }, ranked, byId), "muestra-2-adelantamiento"));
     items.push(await writePiece(await topPiece("internet", "Spain", ranked, byId), "muestra-3-top"));
+    const st = { posts: [] }, d0 = "2026-12-21";
+    items.push(await writePiece(await duelPiece(pickDuel(ranked, d0, st), ranked, byId), "muestra-4-cara-a-cara"));
+    items.push(await writePiece(await wherePiece(pickWhere(ranked, d0, st), ranked, byId), "muestra-5-puesto"));
+    items.push(await writePiece(await spainWorldPiece(pickSpainWorld(ranked, d0, st), ranked, byId), "muestra-6-espana-mundo"));
     mkdirSync(OUT, { recursive: true });
     writeFileSync(new URL("index.html", OUT), previewHtml(items));
     return;
@@ -139,22 +169,35 @@ async function main() {
   const today = state.posts.filter(p => p.date === date);
   let piece = null;
 
+  // 1) Noticias reales: salen en cuanto pasan
   if (real && today.length < MAX_PER_DAY) {
     const done = new Set(state.posts.map(p => p.key));
     const ev = findOvertakes(state.snapshot, snapshot(ranked), ranked).find(e => !done.has(`${e.key}|${e.mover}>${e.passed}`));
     if (ev) piece = await overtakePiece(ev, ranked, byId);
   }
-  if (!piece && BOOTSTRAP && hour >= BOOTSTRAP_HOUR && !today.some(p => p.kind === "adelantamiento") && today.length < MAX_PER_DAY) {
-    const b = bootstrapOvertake(ranked, state, date);
-    if (b) {
-      for (const [id, v] of Object.entries(b.add)) { drift[id] = (drift[id] || 0) + v; byId[id].votes += v; }
-      writeFileSync(DRIFT, JSON.stringify(drift, null, 2) + "\n");   // la web lo muestra en el próximo despliegue
-      piece = await overtakePiece(b.ev, ranked, byId);
+  // 2) La franja que toque y aún no se haya hecho hoy
+  if (!piece && today.length < MAX_PER_DAY) {
+    const doneKinds = new Set(today.map(p => p.kind));
+    for (const slot of SLOTS.filter(x => hour >= x.from && !doneKinds.has(x.kind))) {
+      if (slot.kind === "adelantamiento" && BOOTSTRAP) {
+        const b = bootstrapOvertake(ranked, state, date);
+        if (b) {
+          for (const [id, v] of Object.entries(b.add)) { drift[id] = (drift[id] || 0) + v; byId[id].votes += v; }
+          writeFileSync(DRIFT, JSON.stringify(drift, null, 2) + "\n");   // la web lo muestra en el próximo despliegue
+          piece = await overtakePiece(b.ev, ranked, byId);
+        }
+      } else if (slot.kind === "top") {
+        const plan = planToday(ranked, date, state, { format: "top" });
+        if (plan) piece = await topPiece(plan.niche, plan.country, ranked, byId);
+      } else if (slot.kind === "duelo") {
+        const d = pickDuel(ranked, date, state); if (d) piece = await duelPiece(d, ranked, byId);
+      } else if (slot.kind === "puesto") {
+        const w = pickWhere(ranked, date, state); if (w) piece = await wherePiece(w, ranked, byId);
+      } else if (slot.kind === "espana-mundo") {
+        const x = pickSpainWorld(ranked, date, state); if (x) piece = await spainWorldPiece(x, ranked, byId);
+      }
+      if (piece) break;
     }
-  }
-  if (!piece && hour >= CLOSE_HOUR && !today.some(p => p.kind === "top") && today.length < MAX_PER_DAY) {
-    const plan = planToday(ranked, date, state, { format: "top" });
-    if (plan) piece = await topPiece(plan.niche, plan.country, ranked, byId);
   }
   state.snapshot = snapshot(ranked);      // la próxima pasada compara contra esto (ya con el arranque sumado)
 
@@ -165,7 +208,7 @@ async function main() {
       const post = await postVideo({ mp4: readFileSync(new URL("video.mp4", it.dir)), caption: it.caption, draft: MODE === "borrador" });
       console.log(`✓ Enviado a TikTok (${MODE === "borrador" ? "borrador en tu bandeja" : "publicado"}) · ${post._id || post.id || ""}`);
     }
-    state.posts.push({ date, key: it.key, kind: it.kind, people: it.people, mode: MODE });
+    state.posts.push({ date, key: it.key, kind: it.kind, niche: it.niche, people: it.people, mode: MODE });
     state.posts = state.posts.slice(-300);
   } else {
     console.log("· Nada que publicar en esta pasada");

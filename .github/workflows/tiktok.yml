@@ -1,8 +1,8 @@
 name: TikTok
 on:
   schedule:
-    - cron: "41 8-21/3 * * *"     # cada 3 horas (9:41 … 22:41 en invierno): busca adelantamientos reales
-    - cron: "11 18 * * *"         # 19:11: si hoy no ha salido nada, top 5 de un nicho
+    - cron: "41 8,11,14,17,20 * * *"   # 9:41, 12:41, 15:41, 18:41 y 21:41 (invierno): un formato por franja
+    - cron: "11 10,13,16,19,22 * * *"  # pasadas intermedias: adelantamientos reales y franjas que se hayan quedado atrás
   push:                           # al tocar el diseño: vídeos de muestra (no se publican)
     branches-ignore: [main, tiktok-preview, bot-preview]
     paths: ["bot/tiktok/**", "bot/card.js", ".github/workflows/tiktok.yml"]
