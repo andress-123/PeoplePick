@@ -17,6 +17,9 @@ on:
       estado:
         description: "true = solo diagnóstico de la cuenta de TikTok en Zernio"
         default: "false"
+      post:
+        description: "(diagnóstico) id de un post de Zernio para verlo entero"
+        default: ""
 permissions:
   contents: write
 concurrency: { group: tiktok, cancel-in-progress: false }
@@ -37,6 +40,7 @@ jobs:
         if: github.event.inputs.estado == 'true'
         env:
           ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+          POST_ID: ${{ github.event.inputs.post }}
         run: node bot/tiktok/estado.js
       - name: Crear el vídeo
         if: github.event.inputs.estado != 'true'
