@@ -244,19 +244,19 @@ function DetailPanel({ person, rank, voteState, onVote, onClose, onShare, onShar
 
         {/* big vote buttons — Up first, Down second */}
         <div style={{display:"flex",gap:12}}>
-          <button onClick={()=>onVote(person.id,"up")}
-            style={{flex:1,padding:"14px 0",borderRadius:16,border:`2px solid ${voteState==="up"?"#2563eb":"#e2e8f0"}`,background:voteState==="up"?"#eff6ff":"#fff",color:voteState==="up"?"#2563eb":"#94a3b8",fontWeight:700,fontSize:15,cursor:"pointer",transition:"all .15s",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
-            <ChevronUp size={20}/> Subir
+          <button onClick={()=>onVote(person.id,"up")} aria-label="Votar hacia arriba"
+            style={{flex:1,padding:"14px 0",borderRadius:16,border:`2px solid ${voteState==="up"?"#16a34a":"#e2e8f0"}`,background:voteState==="up"?"#f0fdf4":"#fff",color:voteState==="up"?"#16a34a":"#94a3b8",fontWeight:700,fontSize:15,cursor:"pointer",transition:"all .15s",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
+            <ChevronUp size={26} strokeWidth={2.6}/>
           </button>
-          <button onClick={()=>onVote(person.id,"down")}
+          <button onClick={()=>onVote(person.id,"down")} aria-label="Votar hacia abajo"
             style={{flex:1,padding:"14px 0",borderRadius:16,border:`2px solid ${voteState==="down"?"#dc2626":"#e2e8f0"}`,background:voteState==="down"?"#fef2f2":"#fff",color:voteState==="down"?"#dc2626":"#94a3b8",fontWeight:700,fontSize:15,cursor:"pointer",transition:"all .15s",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
-            <ChevronDown size={20}/> Bajar
+            <ChevronDown size={26} strokeWidth={2.6}/>
           </button>
         </div>
         {voteState && (
           <button onClick={()=>onShareVote(person,voteState)} disabled={shareBusy}
-            style={{marginTop:12,width:"100%",padding:"12px 0",borderRadius:16,border:"none",background:voteState==="up"?"#15803d":"#b91c1c",color:"#fff",fontWeight:700,fontSize:14,cursor:shareBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
-            <Share2 size={16}/> {shareBusy ? "Creando imagen…" : `Comparte tu voto ${voteState==="up"?"a favor":"en contra"}`}
+            style={{marginTop:12,width:"100%",padding:"12px 0",borderRadius:16,border:"none",background:voteState==="up"?"#16a34a":"#dc2626",color:"#fff",fontWeight:700,fontSize:14,cursor:shareBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+            <Share2 size={16}/> {shareBusy ? "Creando imagen…" : <>Comparte tu voto {voteState==="up"?<ChevronUp size={18} strokeWidth={3}/>:<ChevronDown size={18} strokeWidth={3}/>}</>}
           </button>
         )}
         <p style={{textAlign:"center",fontSize:12,color:"#94a3b8",margin:"14px 0 0"}}>Un voto por persona. Puedes cambiarlo cuando quieras.{" "}
@@ -312,10 +312,10 @@ function Row({ person, rank, voteState, pulse, onVote, highlighted, onTap }) {
       <div style={{display:"flex",flexDirection:"column",alignItems:"center",flexShrink:0,minWidth:52,gap:6}}>
         <button
           onClick={e=>{e.stopPropagation();onVote(person.id,"up");}}
-          style={{width:30,height:30,borderRadius:10,border:`1.5px solid ${voteState==="up"?"#2563eb":"#e2e8f0"}`,background:voteState==="up"?"#eff6ff":"transparent",color:voteState==="up"?"#2563eb":"#cbd5e1",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",transition:"all .15s",transform:pulse?"scale(1.2)":"scale(1)"}}>
+          style={{width:30,height:30,borderRadius:10,border:`1.5px solid ${voteState==="up"?"#16a34a":"#e2e8f0"}`,background:voteState==="up"?"#f0fdf4":"transparent",color:voteState==="up"?"#16a34a":"#cbd5e1",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",transition:"all .15s",transform:pulse?"scale(1.2)":"scale(1)"}}>
           <ChevronUp size={14}/>
         </button>
-        <span style={{fontSize:13,fontWeight:800,fontVariantNumeric:"tabular-nums",letterSpacing:-.3,color:voteState==="up"?"#2563eb":voteState==="down"?"#dc2626":"#111827",lineHeight:1}}>
+        <span style={{fontSize:13,fontWeight:800,fontVariantNumeric:"tabular-nums",letterSpacing:-.3,color:voteState==="up"?"#16a34a":voteState==="down"?"#dc2626":"#111827",lineHeight:1}}>
           {fmtFull(person.votes)}
         </span>
         <button
@@ -574,7 +574,7 @@ export default function App() {
   const toastTimer = useRef(null);
   const showToast = useCallback(msg=>{ setToast(msg); clearTimeout(toastTimer.current); toastTimer.current=setTimeout(()=>setToast(""),3200); },[]);
 
-  // ── Compartir un voto: imagen vertical "He votado a favor / en contra de…" ──
+  // ── Compartir un voto: imagen vertical con la flecha verde (arriba) o roja (abajo) ──
   const openShareVote = useCallback(async(person, dir)=>{
     if(shareBusy || !person || !dir) return;
     setShareBusy(true); setJustVoted(null);
@@ -596,7 +596,7 @@ export default function App() {
     if(!shareImg) return;
     const { person, dir } = shareImg;
     const file = new File([shareImg.blob], `voto-${person.id}-peoplepick.png`, { type:"image/png" });
-    const text = `He votado ${dir==="up"?"a favor":"en contra"} de ${person.name} en PeoplePick. ¿Y tú?`;
+    const text = `${dir==="up"?"⬆️":"⬇️"} ${person.name} · PeoplePick. ¿Y tú?`;
     const url = `${window.location.origin}/p/${person.id}`;
     if(navigator.canShare?.({files:[file]})){ try { await navigator.share({files:[file], text:`${text} ${url}`}); } catch {} return; }
     const a=document.createElement("a"); a.href=shareImg.url; a.download=file.name; a.click();
@@ -1008,8 +1008,8 @@ export default function App() {
       {/* ── COMPARTIR VOTO ── */}
       {justVoted && !shareImg && !detailPerson && (()=>{ const p=people.find(x=>x.id===justVoted.id); return p && (
         <button onClick={()=>openShareVote(p,justVoted.dir)} disabled={shareBusy} className="fu"
-          style={{position:"fixed",left:"50%",transform:"translateX(-50%)",bottom:52,zIndex:95,display:"flex",alignItems:"center",gap:8,padding:"10px 18px",borderRadius:999,border:"none",background:justVoted.dir==="up"?"#15803d":"#b91c1c",color:"#fff",fontSize:13,fontWeight:700,cursor:shareBusy?"wait":"pointer",boxShadow:"0 6px 24px rgba(0,0,0,.18)",whiteSpace:"nowrap"}}>
-          <Share2 size={15}/> {shareBusy ? "Creando…" : `Comparte tu voto ${justVoted.dir==="up"?"a favor":"en contra"} de ${p.name.split(" ")[0]}`}
+          style={{position:"fixed",left:"50%",transform:"translateX(-50%)",bottom:52,zIndex:95,display:"flex",alignItems:"center",gap:8,padding:"10px 18px",borderRadius:999,border:"none",background:justVoted.dir==="up"?"#16a34a":"#dc2626",color:"#fff",fontSize:13,fontWeight:700,cursor:shareBusy?"wait":"pointer",boxShadow:"0 6px 24px rgba(0,0,0,.18)",whiteSpace:"nowrap"}}>
+          <Share2 size={15}/> {shareBusy ? "Creando…" : <>Comparte tu voto {justVoted.dir==="up"?<ChevronUp size={16} strokeWidth={3}/>:<ChevronDown size={16} strokeWidth={3}/>} {p.name.split(" ")[0]}</>}
         </button>
       ); })()}
       {shareImg && (
@@ -1035,7 +1035,7 @@ export default function App() {
         const ups = mine.filter(p=>group(p.id)==="up"), downs = mine.filter(p=>group(p.id)==="down");
         const list = myVotesTab==="up" ? ups : downs;
         const tabBtn = (key,label,n,color) => (
-          <button onClick={()=>setMyVotesTab(key)} style={{flex:1,padding:"9px 0",borderRadius:999,border:"none",cursor:"pointer",fontSize:13,fontWeight:700,background:myVotesTab===key?color:"transparent",color:myVotesTab===key?"#fff":"#64748b",transition:"all .12s"}}>{label} · {n}</button>
+          <button onClick={()=>setMyVotesTab(key)} aria-label={key==="up"?"Votos hacia arriba":"Votos hacia abajo"} style={{flex:1,padding:"8px 0",borderRadius:999,border:"none",cursor:"pointer",fontSize:14,fontWeight:800,background:myVotesTab===key?color:"transparent",color:myVotesTab===key?"#fff":color,transition:"all .12s",display:"flex",alignItems:"center",justifyContent:"center",gap:4}}>{label} {n}</button>
         );
         return (
           <div style={{position:"fixed",inset:0,zIndex:160,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(0,0,0,0.3)",backdropFilter:"blur(4px)",padding:16}} onClick={e=>e.target===e.currentTarget&&setMyVotesOpen(false)}>
@@ -1046,17 +1046,17 @@ export default function App() {
                   <button onClick={()=>setMyVotesOpen(false)} style={{padding:8,borderRadius:"50%",border:"none",background:"#f8fafc",cursor:"pointer",display:"flex"}}><X size={16} style={{color:"#94a3b8"}}/></button>
                 </div>
                 <div style={{display:"flex",gap:4,padding:4,borderRadius:999,background:"#f1f5f9"}}>
-                  {tabBtn("up","A favor",ups.length,"#15803d")}
-                  {tabBtn("down","En contra",downs.length,"#b91c1c")}
+                  {tabBtn("up",<ChevronUp size={18} strokeWidth={3}/>,ups.length,"#16a34a")}
+                  {tabBtn("down",<ChevronDown size={18} strokeWidth={3}/>,downs.length,"#dc2626")}
                 </div>
               </div>
               <div style={{flex:1,overflowY:"auto",padding:"4px 14px 18px"}}>
                 {list.length===0 ? (
-                  <p style={{textAlign:"center",color:"#94a3b8",fontSize:14,margin:"40px 0"}}>{myVotesTab==="up"?"Todavía no has votado a favor de nadie.":"Todavía no has votado en contra de nadie."}</p>
+                  <p style={{textAlign:"center",color:"#94a3b8",fontSize:14,margin:"40px 0"}}>Todavía no hay nadie aquí.</p>
                 ) : list.map(p=>{
                   const v=votes[p.id];
                   const small=(dir,Icon,color,bg)=>(
-                    <button onClick={()=>handleVote(p.id,dir)} aria-label={dir==="up"?"A favor":"En contra"}
+                    <button onClick={()=>handleVote(p.id,dir)} aria-label={dir==="up"?"Votar hacia arriba":"Votar hacia abajo"}
                       style={{width:34,height:34,borderRadius:"50%",border:`1.5px solid ${v===dir?color:"#e2e8f0"}`,background:v===dir?bg:"#fff",color:v===dir?color:"#94a3b8",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
                       <Icon size={17}/>
                     </button>
@@ -1070,8 +1070,8 @@ export default function App() {
                           <span style={{display:"block",fontSize:12,color:"#94a3b8"}}>{catIcon(fineCat(p))} {catLabel(fineCat(p))} · {fmtFull(p.votes)}</span>
                         </span>
                       </button>
-                      {small("up",ChevronUp,"#15803d","#f0fdf4")}
-                      {small("down",ChevronDown,"#b91c1c","#fef2f2")}
+                      {small("up",ChevronUp,"#16a34a","#f0fdf4")}
+                      {small("down",ChevronDown,"#dc2626","#fef2f2")}
                     </div>
                   );
                 })}
@@ -1091,7 +1091,7 @@ export default function App() {
               <button onClick={()=>setInfoOpen(false)} style={{padding:8,borderRadius:"50%",border:"none",background:"#f8fafc",cursor:"pointer",display:"flex"}}><X size={16} style={{color:"#94a3b8"}}/></button>
             </div>
             <ul style={{margin:0,padding:"0 0 0 18px",color:"#334155",fontSize:14,lineHeight:1.55,display:"flex",flexDirection:"column",gap:10}}>
-              <li style={{listStyle:"disc",background:"none"}}>Tienes un voto por persona: a favor o en contra. Puedes cambiarlo o quitarlo cuando quieras.</li>
+              <li style={{listStyle:"disc",background:"none"}}>Tienes un voto por persona: flecha arriba o flecha abajo. Puedes cambiarlo o quitarlo cuando quieras.</li>
               <li style={{listStyle:"disc",background:"none"}}>Los {ANON_LIMIT} primeros votos no necesitan cuenta. Para seguir, entras con Google. Nadie ve a quién votas.</li>
               <li style={{listStyle:"disc",background:"none"}}>El ranking parte de una estimación inicial de votos que se va diluyendo con los votos de la gente.</li>
               <li style={{listStyle:"disc",background:"none"}}>¿Echas de menos a alguien? Sugiérelo con el botón +.</li>

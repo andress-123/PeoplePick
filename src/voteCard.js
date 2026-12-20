@@ -1,13 +1,24 @@
-// Imagen vertical (1080×1920) para compartir un voto: "He votado a favor / en contra de…".
+// Imagen vertical (1080×1920) para compartir un voto. Sin palabras: flecha verde (arriba) o roja (abajo).
 // Se dibuja en el navegador con <canvas>; no pasa por ningún servidor.
 import { catLabel, fineCat, countryName } from "./ranking.js";
 
 const W = 1080, H = 1920;
 const INK = "#09090b", MUTED = "#64748b", BLUE = "#2563eb";
 const TONE = {
-  up:   { label: "A FAVOR",   verb: "He votado a favor de", fg: "#15803d", bg: "#dcfce7", soft: "#f0fdf4" },
-  down: { label: "EN CONTRA", verb: "He votado en contra de", fg: "#b91c1c", bg: "#fee2e2", soft: "#fef2f2" },
+  up:   { fg: "#16a34a", soft: "#f0fdf4" },
+  down: { fg: "#dc2626", soft: "#fef2f2" },
 };
+
+// Flecha tipo chevron, centrada en (x, y)
+function arrow(ctx, x, y, size, up, color, width) {
+  const h = size * 0.5, d = up ? -1 : 1;
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(x - size / 2, y - (d * h) / 2);
+  ctx.lineTo(x, y + (d * h) / 2);
+  ctx.lineTo(x + size / 2, y - (d * h) / 2);
+  ctx.stroke(); ctx.restore();
+}
 
 function loadImage(src) {
   return new Promise(resolve => {
@@ -62,12 +73,10 @@ export async function makeVoteImage({ person, dir, rank, photoUrl, credit, host 
   ctx.fillStyle = BLUE; circle(ctx, 110, 150, 16); ctx.fill();
   ctx.fillStyle = INK; ctx.font = "700 44px Inter, system-ui, sans-serif"; ctx.fillText("PeoplePick", 142, 152);
 
-  // "He votado…"
   ctx.textAlign = "center";
-  ctx.fillStyle = MUTED; ctx.font = "600 46px Inter, system-ui, sans-serif"; ctx.fillText(t.verb, W / 2, 330);
 
   // Foto
-  const cx = W / 2, cy = 680, r = 250;
+  const cx = W / 2, cy = 600, r = 270;
   ctx.save(); circle(ctx, cx, cy, r); ctx.clip();
   if (photo) {
     const s = Math.max((2 * r) / photo.width, (2 * r) / photo.height);
@@ -80,18 +89,18 @@ export async function makeVoteImage({ person, dir, rank, photoUrl, credit, host 
   ctx.restore();
   ctx.strokeStyle = t.fg; ctx.lineWidth = 14; circle(ctx, cx, cy, r + 10); ctx.stroke();
 
-  // Sello del voto
-  ctx.font = "900 58px Inter, system-ui, sans-serif";
-  const bw = ctx.measureText(t.label).width + 90, bh = 104, by = cy + r - 30;
-  ctx.fillStyle = t.fg; roundRect(ctx, cx - bw / 2, by, bw, bh, bh / 2); ctx.fill();
-  ctx.fillStyle = "#ffffff"; ctx.fillText(t.label, cx, by + bh / 2 + 3);
+  // Sello del voto: círculo del color con la flecha
+  const br = 78, bx = cx + r * 0.72, byc = cy + r * 0.72;
+  ctx.fillStyle = "#ffffff"; circle(ctx, bx, byc, br + 10); ctx.fill();
+  ctx.fillStyle = t.fg; circle(ctx, bx, byc, br); ctx.fill();
+  arrow(ctx, bx, byc + (dir === "up" ? -4 : 4), 70, dir === "up", "#ffffff", 16);
 
   // Nombre
   ctx.fillStyle = INK;
   const size = fitFont(ctx, person.name, W - 160, 104, 900, 64);
   ctx.font = `900 ${size}px Inter, system-ui, sans-serif`;
   const nameLines = wrap(ctx, person.name, W - 160).slice(0, 2);
-  let y = 1130;
+  let y = 1060;
   for (const line of nameLines) { ctx.fillText(line, W / 2, y); y += size * 1.08; }
 
   // Categoría · país
