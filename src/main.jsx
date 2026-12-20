@@ -13,6 +13,10 @@ import './index.css'
 // Analítica de Vercel: sin cookies, no hace falta banner de consentimiento.
 inject()
 
+// peoplepick.app/metricas → panel de métricas (solo admins), cargado aparte para no pesar en la web
+const Metrics = React.lazy(() => import('./Metrics.jsx'))
+const isMetrics = window.location.pathname.replace(/\/+$/, '') === '/metricas'
+
 ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode><App /></React.StrictMode>
+  <React.StrictMode>{isMetrics ? <React.Suspense fallback={null}><Metrics /></React.Suspense> : <App />}</React.StrictMode>
 )

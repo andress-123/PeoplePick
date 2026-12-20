@@ -37,8 +37,8 @@ service cloud.firestore {
 
     // ── Votos ────────────────────────────────────────────────────────────────
     match /votes/{voteId} {
-      // Cada cuenta solo ve sus propios votos (privacidad)
-      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      // Cada cuenta solo ve sus propios votos (privacidad). Los admins los leen para /metricas.
+      allow read: if (signedIn() && resource.data.uid == request.auth.uid) || isAdmin();
 
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['uid', 'personId', 'value', 'at'])
