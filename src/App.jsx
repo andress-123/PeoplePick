@@ -675,6 +675,13 @@ export default function App() {
     return ()=>offs.forEach(f=>f());
   },[]);
 
+  // Al entrar con Google: guardar el correo una sola vez (solo lo ven los admins en /metricas)
+  useEffect(()=>{
+    if(!firebaseReady || !user || user.isAnonymous || !user.email) return;
+    const ref = doc(db,"accounts",user.uid);
+    getDoc(ref).then(d=>{ if(!d.exists()) return setDoc(ref,{ email:user.email, at:serverTimestamp() }); }).catch(()=>{});
+  },[user?.uid, user?.isAnonymous]);
+
   // Al entrar: cargar mis votos y si soy admin
   useEffect(()=>{
     if(!firebaseReady) return;

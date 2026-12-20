@@ -1,7 +1,7 @@
 // Panel de métricas: peoplepick.app/metricas (solo cuentas en /admins).
 // Lee los votos reales de Firestore (la base de arranque no cuenta) y calcula todo en el navegador.
 import React, { useEffect, useMemo, useState } from "react";
-import { collection, getDocs, doc, getDoc } from "firebase/firestore";
+import { collection, getDocs, doc, getDoc, query, orderBy, limit, getCountFromServer } from "firebase/firestore";
 import { onAuthStateChanged, signInWithPopup, signOut } from "firebase/auth";
 import { db, auth, googleProvider, firebaseReady } from "./firebase.js";
 import PEOPLE from "../data/people.json";
@@ -103,6 +103,7 @@ export default function Metrics() {
   const [isAdmin, setIsAdmin] = useState(null);
   const [votes, setVotes] = useState(null);
   const [err, setErr] = useState("");
+  const [accounts, setAccounts] = useState(null);   // { total, last: [{email, at}] }
 
   const demo = import.meta.env.DEV && typeof location !== "undefined" && location.search.includes("demo");
   useEffect(() => { document.title = "Métricas · PeoplePick"; if (!firebaseReady || demo) return; return onAuthStateChanged(auth, u => setUser(u)); }, []);
@@ -111,7 +112,12 @@ export default function Metrics() {
     getDoc(doc(db, "admins", user.uid)).then(d => setIsAdmin(d.exists())).catch(() => setIsAdmin(false));
   }, [user]);
   const load = () => {
-    setErr(""); setVotes(null);
+    setErr(""); setVotes(null); setAccounts(null);
+    Promise.all([
+      getCountFromServer(collection(db, "accounts")),
+      getDocs(query(collection(db, "accounts"), orderBy("at", "desc"), limit(50))),
+    ]).then(([c, s]) => setAccounts({ total: c.data().count, last: s.docs.map(d => d.data()) }))
+      .catch(() => setAccounts({ total: 0, last: [], error: true }));
     getDocs(collection(db, "votes")).then(s => setVotes(s.docs.map(d => d.data())))
       .catch(e => setErr(e?.code === "permission-denied" ? "Faltan por publicar las reglas nuevas de Firestore (ver abajo)." : "No se pudieron leer los votos."));
   };
@@ -123,6 +129,7 @@ export default function Metrics() {
     for (let u = 0; u < 260; u++) { const n = u % 9 === 0 ? 12 : 1 + (u % 4); const d0 = Date.now() - ((u * 7919) % 25) * 864e5;
       for (let k = 0; k < n; k++) fake.push({ uid: "u" + u, personId: ids[(u * 7 + k * 13) % 40], value: (u + k) % 3 ? 1 : -1, at: { toDate: () => new Date(d0 + k * 36e5) } }); }
     setUser({ uid: "demo", email: "demo" }); setIsAdmin(true); setVotes(fake);
+    setAccounts({ total: 87, last: [...Array(6)].map((_, i) => ({ email: `persona${i + 1}@gmail.com`, at: { toDate: () => new Date(Date.now() - i * 5e6) } })) });
   }, []);
   const m = useMemo(() => (votes ? compute(votes) : null), [votes]);
 
@@ -189,6 +196,19 @@ export default function Metrics() {
                 <td style={{ textAlign: "right", color: UP }}>{fmt(w.up)}</td><td style={{ textAlign: "right", color: DOWN }}>{fmt(w.down)}</td><td style={{ textAlign: "right", fontWeight: 700 }}>{fmt(w.n)}</td>
               </tr>))}</tbody>
           </table>) : <p style={S.note}>Todavía no hay votos esta semana.</p>}
+      </div>
+
+      <div style={S.card}><h2 style={S.h2}>Últimos correos registrados{accounts ? ` · ${fmt(accounts.total)} en total` : ""}</h2>
+        <p style={S.note}>Cuentas que han entrado con Google, de la más reciente a la más antigua (hasta 50). Las dieron para votar: para mandarles novedades hace falta su permiso.</p>
+        {!accounts ? <p style={S.note}>Cargando…</p> : accounts.error ? <p style={S.note}>No se pudieron leer los correos.</p> : accounts.last.length ? (
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+            <tbody>{accounts.last.map((a, i) => (
+              <tr key={i} style={{ borderTop: i ? `1px solid ${LINE}` : "none" }}>
+                <td style={{ padding: "8px 0", wordBreak: "break-all" }}>{a.email}</td>
+                <td style={{ padding: "8px 0 8px 12px", textAlign: "right", color: MUTED, whiteSpace: "nowrap" }}>
+                  {a.at?.toDate ? a.at.toDate().toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}</td>
+              </tr>))}</tbody>
+          </table>) : <p style={S.note}>Todavía no hay cuentas.</p>}
       </div>
 
       <div style={S.card}><h2 style={S.h2}>En otros sitios</h2>

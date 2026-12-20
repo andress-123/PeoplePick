@@ -162,3 +162,19 @@ test("no se puede trucar el contador de votos de la sesión", async () => {
   // tocar el contador de otra sesión
   await assertFails(setDoc(doc(anon("a3"), "users/a2"), { n: 1, last: "rosalia" }));
 });
+
+// ── Correos de las cuentas ───────────────────────────────────────────────────
+test("cada cuenta guarda solo su propio correo y solo un admin los lee", async () => {
+  const withMail = (uid, email) => env.authenticatedContext(uid, { email, firebase: { sign_in_provider: "google.com" } }).firestore();
+  await assertSucceeds(setDoc(doc(withMail("carla", "carla@example.com"), "accounts/carla"), { email: "carla@example.com", at: serverTimestamp() }));
+  await assertFails(setDoc(doc(withMail("dani", "dani@example.com"), "accounts/dani"), { email: "otra@example.com", at: serverTimestamp() }));
+  await assertFails(setDoc(doc(withMail("dani", "dani@example.com"), "accounts/carla2"), { email: "dani@example.com", at: serverTimestamp() }));
+  await assertFails(setDoc(doc(withMail("carla", "carla@example.com"), "accounts/carla"), { email: "carla@example.com", at: serverTimestamp() }));
+  await assertFails(getDoc(doc(db("bob"), "accounts/carla")));
+  await assertSucceeds(getDoc(doc(db("boss"), "accounts/carla")));
+});
+
+test("un admin lee los votos de todos (panel de métricas)", async () => {
+  await assertSucceeds(applyVote(db("alice"), "alice", "lionel-messi", 0, 1));
+  await assertSucceeds(getDoc(doc(db("boss"), "votes/alice_lionel-messi")));
+});

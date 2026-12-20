@@ -101,6 +101,19 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ── Cuentas de Google (correo) ──────────────────────────────────────────
+    // La web guarda el correo al entrar con Google; solo los admins lo leen (panel /metricas).
+    // El correo tiene que ser el de la propia sesión: nadie puede apuntar uno ajeno.
+    match /accounts/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.auth.token.email is string
+        && request.resource.data.keys().hasOnly(['email', 'at'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.at == request.time;
+      allow update, delete: if false;
+    }
+
     // ── Admins ──────────────────────────────────────────────────────────────
     // Se dan de alta con scripts/setup-firestore.js --admin tu@email.com
     match /admins/{uid} {
