@@ -29,15 +29,18 @@ test("las añadidas desde el panel usan su categoría propia", () => {
   assert.equal(fineCat({ id: "y", category: "rock", tags: [] }), "rock");
 });
 
-test("direcciones ↔ filtros", () => {
+test("direcciones ↔ filtros (España por defecto)", () => {
   const countries = ["Spain", "USA", "Argentina"];
-  assert.deepEqual(filtersFromPath("/", countries), { cat: ALL, country: ALL });
-  assert.deepEqual(filtersFromPath("/futbol", countries), { cat: "futbol", country: ALL });
-  assert.deepEqual(filtersFromPath("/futbol/espana", countries), { cat: "futbol", country: "Spain" });
+  assert.deepEqual(filtersFromPath("/", countries), { cat: ALL, country: "Spain" });
+  assert.deepEqual(filtersFromPath("/futbol", countries), { cat: "futbol", country: "Spain" });
+  assert.deepEqual(filtersFromPath("/futbol/mundo", countries), { cat: "futbol", country: ALL });
+  assert.deepEqual(filtersFromPath("/todos/mundo", countries), { cat: ALL, country: ALL });
   assert.deepEqual(filtersFromPath("/todos/estados-unidos", countries), { cat: ALL, country: "USA" });
-  assert.deepEqual(filtersFromPath("/nada/raro", countries), { cat: ALL, country: ALL });
-  assert.deepEqual(filtersFromPath("/p/rosalia", countries), { cat: ALL, country: ALL });
-  for (const f of [{ cat: "futbol", country: ALL }, { cat: "rock", country: "Argentina" }, { cat: ALL, country: "Spain" }, { cat: ALL, country: ALL }])
+  assert.deepEqual(filtersFromPath("/nada/raro", countries), { cat: ALL, country: "Spain" });
+  assert.equal(pathForFilters({ cat: ALL, country: "Spain" }), "/");
+  assert.equal(pathForFilters({ cat: "futbol", country: "Spain" }), "/futbol");
+  assert.equal(pathForFilters({ cat: ALL, country: ALL }), "/todos/mundo");
+  for (const f of [{ cat: "futbol", country: ALL }, { cat: "rock", country: "Argentina" }, { cat: ALL, country: "Spain" }, { cat: ALL, country: ALL }, { cat: "cine", country: "Spain" }])
     assert.deepEqual(filtersFromPath(pathForFilters(f), countries), f);
 });
 

@@ -107,24 +107,44 @@ export const slugify = s => String(s).normalize("NFKD").replace(/[\u0300-\u036f]
   .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 export const countrySlug = c => slugify(countryName(c));
 
-// ── Direcciones: /futbol · /futbol/espana · /todos/espana ────────────────────
-export const ALL = "All";
+// ── Grupos para el selector de categorías ────────────────────────────────────
+export const CATEGORY_GROUPS = [
+  { label: "Deporte",            broad: ["Sports"] },
+  { label: "Música",             broad: ["Music"] },
+  { label: "Pantalla y redes",   broad: ["Internet", "TV", "Cinema"] },
+  { label: "Sociedad",           broad: ["Politics", "Royalty", "Activism", "Religion"] },
+  { label: "Ciencia y empresa",  broad: ["Science", "Technology", "Business"] },
+  { label: "Cultura",            broad: ["Literature", "Art", "Philosophy", "History"] },
+  { label: "Estilo de vida",     broad: ["Gastronomy", "Fashion"] },
+  { label: "Otros",              broad: ["Community"] },
+];
 
-/** Lee los filtros de una dirección. Lo que no se reconoce cuenta como "todos". */
+// ── Direcciones ──────────────────────────────────────────────────────────────
+// Por defecto se ve España. La segunda parte de la dirección cambia de país:
+//   /                → todo, en España          /futbol          → fútbol, en España
+//   /todos/mundo     → todo, todos los países   /futbol/mundo    → fútbol, todos los países
+//   /todos/argentina → todo, en Argentina       /futbol/argentina
+export const ALL = "All";
+export const DEFAULT_COUNTRY = "Spain";
+const WORLD = "mundo";
+
+/** Lee los filtros de una dirección. Sin país en la dirección, España. */
 export function filtersFromPath(path, countries) {
   const parts = String(path || "/").split("?")[0].split("/").filter(Boolean).map(s => decodeURIComponent(s).toLowerCase());
-  if (parts[0] === "p") return { cat: ALL, country: ALL };
+  if (parts[0] === "p") return { cat: ALL, country: DEFAULT_COUNTRY };
   const cat = parts[0] && BY_SLUG[parts[0]] ? parts[0] : ALL;
   const bySlug = Object.fromEntries((countries || Object.keys(COUNTRY_ES)).map(c => [countrySlug(c), c]));
-  const country = parts[1] && bySlug[parts[1]] ? bySlug[parts[1]] : ALL;
+  let country = DEFAULT_COUNTRY;
+  if (parts[1] === WORLD) country = ALL;
+  else if (parts[1] && bySlug[parts[1]]) country = bySlug[parts[1]];
   return { cat, country };
 }
 
 /** Dirección para unos filtros. */
-export function pathForFilters({ cat = ALL, country = ALL } = {}) {
-  if (cat === ALL && country === ALL) return "/";
+export function pathForFilters({ cat = ALL, country = DEFAULT_COUNTRY } = {}) {
   const c = cat === ALL ? "todos" : cat;
-  return country === ALL ? `/${c}` : `/${c}/${countrySlug(country)}`;
+  if (country === DEFAULT_COUNTRY) return cat === ALL ? "/" : `/${c}`;
+  return `/${c}/${country === ALL ? WORLD : countrySlug(country)}`;
 }
 
 // ── Orden ────────────────────────────────────────────────────────────────────

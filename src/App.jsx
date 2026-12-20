@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { ChevronUp, ChevronDown, Search, Plus, X, ArrowUpDown, ArrowUp, CheckCircle2, AlertCircle, Shield, Check, Trash2, Share2, Download, ListChecks } from "lucide-react";
 import PEOPLE_DATA from "../data/people.json";
 import SEED_VOTES from "../data/seed.json"; // base de arranque simulada (scripts/seed-base.py); se suma a los votos reales
 import { db, auth, googleProvider, firebaseReady } from "./firebase.js";
 import { applyVote, nextValue, VALUE, ANON_LIMIT } from "./voteOps.js";
-import { CATEGORIES, fineCat, catLabel, catIcon, broadFor, countryName, COUNTRY_ES, filtersFromPath, pathForFilters, rankPeople, withVotes, ALL } from "./ranking.js";
+import { CATEGORIES, fineCat, catLabel, catIcon, broadFor, countryName, COUNTRY_ES, filtersFromPath, pathForFilters, rankPeople, withVotes, ALL, DEFAULT_COUNTRY, CATEGORY_GROUPS } from "./ranking.js";
 import { makeVoteImage } from "./voteCard.js";
 import { CONTACT_EMAIL } from "./site.js";
 import { doc, onSnapshot, collection, query, where, getDocs, getDoc, setDoc, deleteDoc, addDoc, serverTimestamp } from "firebase/firestore";
@@ -150,55 +151,101 @@ function Avatar({ name, wiki, lang, noWiki, size=52 }) {
 }
 
 // ── Filter Picker ─────────────────────────────────────────────────────────────
-function FilterPicker({ label, icon, value, options, getLabel, getName = o => o, onSelect, onClear, accentColor, onOpenChange }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-  const isActive = value !== "All";
+const norm = t => String(t).normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 
-  const toggle = v => { setOpen(v); onOpenChange?.(v); };
+/**
+ * Filtro: una pastilla que abre un selector a pantalla completa (en móvil) con buscador.
+ * options: [{ value, label, icon, count, group }]  ·  allOption: { label, icon, count }
+ */
+function FilterPicker({ label, title, value, isActive, activeIcon, activeLabel, options, allOption, groups, layout="list", searchPlaceholder, onSelect, onClear, onOpenChange }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [wide, setWide] = useState(()=>typeof window!=="undefined" && window.innerWidth>=640);
+  const inputRef = useRef(null);
+  const toggle = v => { setOpen(v); onOpenChange?.(v); if(!v) setQ(""); };
 
   useEffect(()=>{
-    if (!open) return;
-    const h = e => { if (ref.current && !ref.current.contains(e.target)) toggle(false); };
-    document.addEventListener("mousedown", h);
-    return ()=>document.removeEventListener("mousedown", h);
+    if(!open) return;
+    const onKey = e => { if(e.key==="Escape") toggle(false); };
+    const onResize = () => setWide(window.innerWidth>=640);
+    document.addEventListener("keydown", onKey); window.addEventListener("resize", onResize);
+    const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
+    if(window.innerWidth>=640) setTimeout(()=>inputRef.current?.focus(), 60);
+    return ()=>{ document.removeEventListener("keydown", onKey); window.removeEventListener("resize", onResize); document.body.style.overflow = prev; };
   },[open]);
 
-  return (
-    <div ref={ref} style={{position:"relative"}}>
-      <button
-        onClick={()=>toggle(!open)}
-        style={{display:"flex",alignItems:"center",gap:5,padding:"5px 11px",borderRadius:999,
-          border:`1.5px solid ${isActive ? accentColor : "#e2e8f0"}`,
-          background:isActive ? accentColor : "transparent",
-          color:isActive ? "#fff" : "#94a3b8",
-          fontWeight:600,fontSize:12,cursor:"pointer",transition:"all .15s",whiteSpace:"nowrap",
-          boxShadow:isActive?`0 2px 8px ${accentColor}40`:"none"}}>
-        {isActive ? (
-          <span style={{display:"flex",alignItems:"center",gap:5}}>
-            {icon}
-            <span>{getLabel(value,false)}</span>
-          </span>
-        ) : (
-          <span>{label}</span>
-        )}
-        {isActive && <span onClick={e=>{e.stopPropagation();onClear();toggle(false);}} style={{marginLeft:2,opacity:.8,fontSize:10}}>✕</span>}
+  const pick = v => { onSelect(v); toggle(false); };
+  const shown = q.trim() ? options.filter(o=>norm(o.label).includes(norm(q.trim()))) : options;
+  const sections = groups && !q.trim()
+    ? groups.map(g=>({ label:g.label, items: shown.filter(o=>o.group===g.label) })).filter(g=>g.items.length)
+    : [{ label:null, items: shown }];
+
+  const Item = ({ o, all }) => {
+    const sel = all ? value===ALL : value===o.value;
+    const base = {border:`1.5px solid ${sel?"#2563eb":"#eef2f7"}`,background:sel?"#eff6ff":"#fff",cursor:"pointer",display:"flex",alignItems:"center",gap:10,color:"#09090b",textAlign:"left",transition:"background .1s, border-color .1s"};
+    return layout==="grid" && !all ? (
+      <button onClick={()=>pick(o.value)} style={{...base,padding:"12px 12px",borderRadius:14,minHeight:56}}>
+        <span style={{fontSize:20,lineHeight:1,flexShrink:0}}>{o.icon}</span>
+        <span style={{minWidth:0,flex:1}}>
+          <span style={{display:"block",fontSize:14,fontWeight:sel?700:600,lineHeight:1.2}}>{o.label}</span>
+          <span style={{display:"block",fontSize:11,color:"#94a3b8",marginTop:2}}>{o.count} {o.count===1?"persona":"personas"}</span>
+        </span>
       </button>
-      {open && (
-        <div style={{position:"absolute",top:"calc(100% + 8px)",left:0,background:"#fff",border:"1px solid #e2e8f0",borderRadius:16,boxShadow:"0 8px 32px rgba(0,0,0,0.12)",minWidth:180,zIndex:500,overflow:"hidden",maxHeight:280,overflowY:"auto",animation:"fu .14s ease"}}>
-          {options.filter(o=>o!=="All").map(o=>(
-            <button key={o} onClick={()=>{onSelect(o);toggle(false);}}
-              style={{width:"100%",textAlign:"left",padding:"10px 16px",border:"none",background:value===o?"#f8fafc":"transparent",cursor:"pointer",fontSize:13,fontWeight:value===o?600:400,color:value===o?"#09090b":"#374151",display:"flex",alignItems:"center",gap:10,borderBottom:"1px solid #f1f5f9",transition:"background .1s"}}
-              onMouseEnter={e=>e.currentTarget.style.background="#f8fafc"}
-              onMouseLeave={e=>e.currentTarget.style.background=value===o?"#f8fafc":"transparent"}>
-              <span style={{fontSize:16,lineHeight:1}}>{getLabel(o,true)}</span>
-              <span>{getName(o)}</span>
-              {value===o && <span style={{marginLeft:"auto",color:accentColor,fontSize:12}}>✓</span>}
-            </button>
-          ))}
-        </div>
+    ) : (
+      <button onClick={()=>pick(all?ALL:o.value)} style={{...base,width:"100%",padding:"12px 14px",borderRadius:14}}>
+        <span style={{fontSize:18,lineHeight:1,width:24,display:"flex",justifyContent:"center",flexShrink:0}}>{o.icon}</span>
+        <span style={{flex:1,fontSize:15,fontWeight:sel?700:500}}>{o.label}</span>
+        <span style={{fontSize:12,color:"#94a3b8",fontVariantNumeric:"tabular-nums"}}>{o.count}</span>
+        {sel && <Check size={16} style={{color:"#2563eb"}}/>}
+      </button>
+    );
+  };
+
+  return (
+    <>
+      <button onClick={()=>toggle(true)}
+        style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",borderRadius:999,
+          border:`1.5px solid ${isActive ? "#2563eb" : "#e2e8f0"}`,background:isActive ? "#2563eb" : "#fff",
+          color:isActive ? "#fff" : "#475569",fontWeight:600,fontSize:12.5,cursor:"pointer",transition:"all .15s",whiteSpace:"nowrap",
+          boxShadow:isActive?"0 2px 8px #2563eb40":"none"}}>
+        {isActive ? <>{activeIcon}<span>{activeLabel}</span></> : <span>{label}</span>}
+        {isActive && onClear
+          ? <span role="button" aria-label="Quitar filtro" onClick={e=>{e.stopPropagation();onClear();}} style={{marginLeft:2,opacity:.85,fontSize:10,padding:"0 2px"}}>✕</span>
+          : <ChevronDown size={13} style={{opacity:.7}}/>}
+      </button>
+      {open && createPortal(
+        <div onClick={e=>e.target===e.currentTarget&&toggle(false)}
+          style={{position:"fixed",inset:0,zIndex:300,background:wide?"rgba(0,0,0,0.3)":"#fff",backdropFilter:wide?"blur(4px)":"none",display:"flex",alignItems:"center",justifyContent:"center",padding:wide?24:0}}>
+          <div className="fu" role="dialog" aria-label={title}
+            style={{background:"#fff",width:"100%",maxWidth:wide?620:"none",height:wide?"min(760px, 88vh)":"100%",borderRadius:wide?24:0,boxShadow:wide?"0 8px 40px rgba(0,0,0,0.14)":"none",display:"flex",flexDirection:"column",overflow:"hidden"}}>
+            <div style={{padding:"18px 18px 12px",borderBottom:"1px solid #f1f5f9"}}>
+              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
+                <h2 style={{fontSize:20,fontWeight:800,margin:0,letterSpacing:-.4}}>{title}</h2>
+                <button onClick={()=>toggle(false)} aria-label="Cerrar" style={{padding:8,borderRadius:"50%",border:"none",background:"#f1f5f9",cursor:"pointer",display:"flex"}}><X size={18} style={{color:"#475569"}}/></button>
+              </div>
+              <div style={{display:"flex",alignItems:"center",gap:8,background:"#f1f5f9",borderRadius:14,padding:"0 12px",height:44}}>
+                <Search size={16} style={{color:"#94a3b8",flexShrink:0}}/>
+                <input ref={inputRef} value={q} onChange={e=>setQ(e.target.value)} placeholder={searchPlaceholder}
+                  style={{flex:1,border:"none",background:"transparent",fontSize:16,outline:"none",color:"#09090b",minWidth:0}}/>
+                {q && <button onClick={()=>setQ("")} aria-label="Borrar búsqueda" style={{border:"none",background:"transparent",cursor:"pointer",display:"flex",padding:2}}><X size={14} style={{color:"#94a3b8"}}/></button>}
+              </div>
+            </div>
+            <div style={{flex:1,overflowY:"auto",padding:"14px 16px 28px"}}>
+              {!q.trim() && allOption && <div style={{marginBottom:14}}><Item o={allOption} all/></div>}
+              {sections.map((sec,i)=>(
+                <div key={sec.label||i} style={{marginBottom:18}}>
+                  {sec.label && <p style={{fontSize:11,fontWeight:700,color:"#94a3b8",textTransform:"uppercase",letterSpacing:".06em",margin:"0 2px 8px"}}>{sec.label}</p>}
+                  <div style={layout==="grid"?{display:"grid",gridTemplateColumns:`repeat(${wide?3:2}, minmax(0,1fr))`,gap:8}:{display:"flex",flexDirection:"column",gap:6}}>
+                    {sec.items.map(o=><Item key={o.value} o={o}/>)}
+                  </div>
+                </div>
+              ))}
+              {shown.length===0 && <p style={{textAlign:"center",color:"#94a3b8",fontSize:14,marginTop:40}}>No hay nada con "{q}".</p>}
+            </div>
+          </div>
+        </div>, document.body
       )}
-    </div>
+    </>
   );
 }
 
@@ -534,6 +581,18 @@ export default function App() {
   const HEADER_H   = 166;
   const containerH = typeof window !== "undefined" ? window.innerHeight - HEADER_H : 500;
 
+  const catOptions = useMemo(()=>{
+    const inCountry = filterCountry===ALL ? people : people.filter(p=>p.country===filterCountry);
+    const n = {}; inCountry.forEach(p=>{ const c=fineCat(p); n[c]=(n[c]||0)+1; });
+    const groupOf = slug => CATEGORY_GROUPS.find(g=>g.broad.includes(broadFor(slug)))?.label || "Otros";
+    return CATEGORIES.filter(c=>n[c.slug]).map(c=>({ value:c.slug, label:c.label, icon:c.icon, count:n[c.slug], group:groupOf(c.slug) }));
+  },[people,filterCountry]);
+  const countryOptions = useMemo(()=>{
+    const inCat = filterCat===ALL ? people : people.filter(p=>fineCat(p)===filterCat);
+    const n = {}; inCat.forEach(p=>{ if(p.country && p.country!=="—") n[p.country]=(n[p.country]||0)+1; });
+    return Object.entries(n).sort((a,b)=>b[1]-a[1]||countryName(a[0]).localeCompare(countryName(b[0]),"es"))
+      .map(([c,count])=>({ value:c, label:countryName(c), icon:<Flag country={c} size={18}/>, count }));
+  },[people,filterCat]);
   const allCats      = useMemo(()=>{ const used=new Set(people.map(fineCat)); return [ALL,...CATEGORIES.map(c=>c.slug).filter(s=>used.has(s))]; },[people]);
   const allCountries = useMemo(()=>[ALL,...[...new Set(people.map(p=>p.country).filter(Boolean))].sort((a,b)=>countryName(a).localeCompare(countryName(b),"es"))],[people]);
 
@@ -828,25 +887,22 @@ export default function App() {
             style={{padding:"4px 6px",borderRadius:"50%",border:"1px solid #e2e8f0",background:"transparent",cursor:"pointer",color:"#94a3b8",flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",transition:"all .15s"}}>
             <ArrowUpDown size={12}/>
           </button>
-          <FilterPicker label="Categoría" icon={filterCat===ALL?"🏷":catIcon(filterCat)} value={filterCat} options={allCats}
-            getLabel={(v,wi)=>wi?catIcon(v):catLabel(v)} getName={catLabel} onSelect={setFilterCat} onClear={()=>setFilterCat("All")} accentColor="#2563eb"
+          <FilterPicker label="Categoría" title="Categorías" searchPlaceholder="Buscar categoría…"
+            value={filterCat} isActive={filterCat!==ALL} activeIcon={<span>{catIcon(filterCat)}</span>} activeLabel={catLabel(filterCat)}
+            options={catOptions} groups={CATEGORY_GROUPS} layout="grid"
+            allOption={{label:"Todas las categorías",icon:"🏷",count:catOptions.reduce((t,o)=>t+o.count,0)}}
+            onSelect={setFilterCat} onClear={()=>setFilterCat(ALL)}
             onOpenChange={v=>{anyPickerOpen.current=v;if(v){setNavHidden(false);clearTimeout(hideTimer.current);}}}/>
-          <FilterPicker
-            label="País"
-            icon={filterCountry==="All" ? "🌐" : <Flag country={filterCountry} size={14}/>}
-            value={filterCountry}
-            options={allCountries}
-            getLabel={(v,wi) => wi ? <Flag country={v} size={14}/> : countryName(v)}
-            getName={countryName}
-            onSelect={setFilterCountry}
-            onClear={()=>setFilterCountry("All")}
-            accentColor="#2563eb"
-            onOpenChange={v=>{anyPickerOpen.current=v;if(v){setNavHidden(false);clearTimeout(hideTimer.current);}}}
-          />
-          {(filterCat!=="All"||filterCountry!=="All") && (
-            <button onClick={()=>{setFilterCat("All");setFilterCountry("All");}}
+          <FilterPicker label="🌍 Todo el mundo" title="País" searchPlaceholder="Buscar país…"
+            value={filterCountry} isActive={filterCountry!==ALL} activeIcon={<Flag country={filterCountry} size={14}/>} activeLabel={countryName(filterCountry)}
+            options={countryOptions}
+            allOption={{label:"Todo el mundo",icon:"🌍",count:countryOptions.reduce((t,o)=>t+o.count,0)}}
+            onSelect={setFilterCountry} onClear={()=>setFilterCountry(ALL)}
+            onOpenChange={v=>{anyPickerOpen.current=v;if(v){setNavHidden(false);clearTimeout(hideTimer.current);}}}/>
+          {(filterCat!==ALL||filterCountry!==DEFAULT_COUNTRY) && (
+            <button onClick={()=>{setFilterCat(ALL);setFilterCountry(DEFAULT_COUNTRY);}}
               style={{marginLeft:"auto",fontSize:11,fontWeight:600,color:"#94a3b8",border:"none",background:"transparent",cursor:"pointer",whiteSpace:"nowrap"}}>
-              Quitar filtros
+              Restablecer
             </button>
           )}
           </>
@@ -872,7 +928,7 @@ export default function App() {
               </button>
               <button onClick={()=>{setFilterCat("All");setFilterCountry("All");}}
                 style={{marginLeft:12,padding:"12px 24px",borderRadius:999,background:"transparent",color:"#94a3b8",border:"1px solid #e2e8f0",fontWeight:600,fontSize:14,cursor:"pointer"}}>
-                Quitar filtros
+                Restablecer
               </button>
             </div>
           ) : (
