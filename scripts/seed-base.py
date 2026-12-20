@@ -300,11 +300,32 @@ def squeeze(v):
 
 val = {pid: squeeze(v) for pid, v in raw.items()}
 
+# Cabeza del ranking: los más conocidos en España, mezclando ámbitos (redes, música,
+# fútbol, cine, motor, tele…). Se colocan en este orden y el resto queda por debajo.
+TOP_ORDER = [
+    "ibai-llanos", "rosalia", "lionel-messi", "cristiano-ronaldo", "rubius", "david-broncano",
+    "rafael-nadal", "aitana", "fernando-alonso", "lamine-yamal", "kylian-mbappe", "bad-bunny",
+    "auronplay", "antonio-banderas", "quevedo", "karlos-arguinano", "shakira", "illojuan",
+    "carlos-alcaraz", "alejandro-sanz", "penelope-cruz", "thegrefg", "pedri", "dabiz-munoz",
+]
+TOP_START = 6947
+v = TOP_START
+for pid in TOP_ORDER:
+    if pid in val:
+        val[pid] = v
+        v -= rng.uniform(55, 160)
+floor = v
+rest_max = max(x for pid, x in val.items() if pid not in TOP_ORDER)
+if rest_max > floor - 40:
+    k = (floor - 40) / rest_max
+    for pid in val:
+        if pid not in TOP_ORDER and val[pid] > 0:
+            val[pid] *= k
+
 RIVALS = [
     ["lionel-messi", "cristiano-ronaldo"],
-    ["carlos-alcaraz", "jannik-sinner"],
-    ["rafael-nadal", "roger-federer"],
     ["lamine-yamal", "kylian-mbappe"],
+    ["carlos-alcaraz", "jannik-sinner"],
     ["pedri", "jude-bellingham"],
     ["aitana-bonmati", "alexia-putellas"],
     ["fernando-alonso", "carlos-sainz"],
@@ -314,12 +335,10 @@ RIVALS = [
     ["pep-guardiola", "jose-mourinho"],
     ["hansi-flick", "xabi-alonso"],
     ["florentino-perez", "joan-laporta"],
-    ["rosalia", "aitana"],
-    ["bad-bunny", "quevedo"],
     ["shakira", "karol-g"],
     ["taylor-swift", "beyonce"],
     ["david-broncano", "pablo-motos"],
-    ["ibai-llanos", "rubius", "auronplay", "illojuan"],
+    ["auronplay", "illojuan"],
     ["penelope-cruz", "antonio-banderas"],
     ["leonardo-dicaprio", "brad-pitt"],
 ]
@@ -328,11 +347,10 @@ for group in RIVALS:
     if len(g) < 2:
         continue
     g.sort(key=lambda pid: -val[pid])
-    mean = 0.75 * val[g[0]] + 0.25 * sum(val[pid] for pid in g) / len(g)  # cerca del más popular
-    pos = mean + rng.uniform(15, 40) * (len(g) - 1) / 2
-    for pid in g:
-        val[pid] = pos
+    pos = val[g[0]]  # el más popular manda; el resto se queda a pocos votos
+    for pid in g[1:]:
         pos -= rng.uniform(9, 48)
+        val[pid] = pos
 
 seed, used = {}, {POLITICAL_BASE}
 for pid, v in sorted(val.items(), key=lambda kv: -kv[1]):
