@@ -76,9 +76,10 @@ const filterPill = text => h("div", { alignItems: "center", gap: 10, padding: "1
 
 const fit = text => Math.min(96, Math.floor(880 / (0.56 * Math.max(8, text.length))));
 function headline(lines, t, start = 0) {
+  const big = Math.min(...lines.filter(l => !l.size).map(l => fit(l.text)));   // mismo cuerpo en todas las líneas grandes
   return h("div", { flexDirection: "column" }, lines.map((l, i) => {
     const x = easeOut(prog(t, start + i * 0.12, start + i * 0.12 + 0.55));
-    return h("div", { opacity: x, transform: `translateY(${(1 - x) * 40}px)`, fontSize: l.size || fit(l.text), fontWeight: l.weight || 900,
+    return h("div", { opacity: x, transform: `translateY(${(1 - x) * 40}px)`, fontSize: l.size || big, fontWeight: l.weight || 900,
       color: l.color || INK, letterSpacing: l.size && l.size < 60 ? -0.5 : -3, lineHeight: 1.06, marginTop: l.gap || 0 }, l.text);
   }));
 }
