@@ -9,8 +9,10 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { CONFIG } from "./config.js";
 import { fetchTrends, parseTrends, buildIndex, matchTrend, sensitiveHit, cooldownBlock, postsToday,
-  fetchCounts, rankingFor, composeTweet, composeReply, catEs, aboutRelative } from "./lib.js";
+  fetchCounts, rankingFor, composeTweet, composeReply, catEs, aboutRelative, mention } from "./lib.js";
 import { renderCard, fetchPhoto } from "./card.js";
+import { withVotes, mergeSeed, rankPeople, catLabel, countryName, pathForFilters, ALL } from "../src/ranking.js";
+import { isPolitical, pickDuel, pickWhere, NICHES } from "./tiktok/plan.js";
 
 const arg = k => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : null; };
 const MODE = (process.env.BOT_MODE || "simulacion").toLowerCase();
@@ -20,17 +22,23 @@ const OUT = new URL("bot/out/", ROOT);
 const STATE_FILE = new URL("bot/state.json", ROOT);
 
 const people = JSON.parse(readFileSync(new URL("data/people.json", ROOT), "utf8"));
+const readJson = (f, d) => { const u = new URL(f, ROOT); return existsSync(u) ? JSON.parse(readFileSync(u, "utf8")) : d; };
+const HANDLES = readJson("data/x-handles.json", {});
+const SEED = mergeSeed(readJson("data/seed.json", {}), readJson("data/seed-drift.json", {}));
+const EVERGREEN = process.argv.includes("--ideas");   // propuestas del día que no dependen de tendencias
 const state = existsSync(STATE_FILE) ? JSON.parse(readFileSync(STATE_FILE, "utf8")) : { posts: [] };
 
 const log = (...a) => console.log(...a);
 
 async function main() {
   log(`▶ PeoplePick bot · modo ${ACTIVE ? "ACTIVO (Telegram)" : "SIMULACIÓN"}`);
-  const trends = arg("--fixture") ? parseTrends(readFileSync(arg("--fixture"), "utf8")) : await fetchTrends();
+  const trends = EVERGREEN ? [] : arg("--fixture") ? parseTrends(readFileSync(arg("--fixture"), "utf8")) : await fetchTrends();
   let counts = {};
   try { counts = arg("--counts") ? JSON.parse(readFileSync(arg("--counts"), "utf8")) : await fetchCounts(); }
   catch (e) { log(`· Sin marcador de Firestore (${e.message}); los puestos no se mostrarán`); }
   log(`· ${trends.length} tendencias en España`);
+  const ranked = withVotes(people, SEED, counts);       // lo mismo que enseña la web
+  const byId = Object.fromEntries(ranked.map(p => [p.id, p]));
 
   const index = buildIndex(people);
   const proposals = [], discarded = [];
@@ -44,6 +52,7 @@ async function main() {
     const person = m.person;
     if (seen.has(person.id)) continue;
     seen.add(person.id);
+    if (isPolitical(person)) { discarded.push({ trend: trend.title, person: person.name, reason: "política: fuera del contenido" }); continue; }
     if (aboutRelative(trend)) { discarded.push({ trend: trend.title, person: person.name, reason: "la tendencia habla de un familiar, no de la persona" }); continue; }
     const sens = sensitiveHit(trend);
     if (sens) { discarded.push({ trend: trend.title, person: person.name, reason: `tema sensible («${sens}»)`, news: trend.news.slice(0, 2) }); continue; }
@@ -52,8 +61,8 @@ async function main() {
     if (budget <= 0) { discarded.push({ trend: trend.title, person: person.name, reason: "límite de publicaciones alcanzado" }); continue; }
     budget--;
 
-    const ranking = rankingFor(person, people, counts);
-    const tweet = composeTweet(person, trend, ranking, state.posts.length + proposals.length);
+    const ranking = rankingFor(person, ranked);
+    const tweet = composeTweet(person, trend, ranking, state.posts.length + proposals.length, HANDLES[person.id]);
     const reply = composeReply(person);
     const photo = await fetchPhoto(person);
     const png = await renderCard(person, ranking, photo);
@@ -66,11 +75,34 @@ async function main() {
     const person = people.find(p => p.id === id);
     if (!person) { log(`· Demo: no existe ${id}`); continue; }
     const trend = { title: person.name, traffic: "", news: [{ title: `${person.sub}`, source: "demo", url: "" }] };
-    const ranking = rankingFor(person, people, counts);
+    const ranking = rankingFor(person, ranked);
     const photo = await fetchPhoto(person);
     log(`· Demo ${person.name}: foto ${photo ? `sí (${photo.credit})` : "no"}`);
-    proposals.push({ person, trend, ranking, tweet: composeTweet(person, trend, ranking, proposals.length),
+    proposals.push({ person, trend, ranking, tweet: composeTweet(person, trend, ranking, proposals.length, HANDLES[person.id]),
       reply: composeReply(person), png: await renderCard(person, ranking, photo), how: "demo", demo: true });
+  }
+
+  // ── Ideas del día (sin tendencia): cara a cara y "¿en qué puesto está?", con menciones ──
+  if (EVERGREEN) {
+    const today = new Date().toISOString().slice(0, 10);
+    const hist = { posts: state.posts.map(x => ({ date: x.at.slice(0, 10), people: [x.personId, x.other].filter(Boolean) })) };
+    const nm = id => mention(byId[id], HANDLES[id]);
+    const d = pickDuel(ranked, today, hist);
+    if (d) {
+      const [a, b] = [byId[d.a], byId[d.b]];
+      const where = d.country === ALL ? "del mundo" : `de ${countryName(d.country)}`;
+      const text = `${nm(d.a)} y ${nm(d.b)}, casi empatados en el ranking de ${catLabel(d.niche)} ${where} de PeoplePick. ¿Quién debería ir primero?`;
+      const ranking = rankingFor(a, ranked);
+      proposals.push({ person: a, other: b, trend: { title: "Cara a cara", traffic: "", news: [] }, ranking, how: "idea",
+        tweet: { text }, reply: composeReply(a), png: await renderCard(a, ranking, await fetchPhoto(a)) });
+    }
+    const w = pickWhere(ranked, today, { posts: [...hist.posts, ...(d ? [{ date: today, people: [d.a, d.b] }] : [])] });
+    if (w) {
+      const p = byId[w.target], ranking = rankingFor(p, ranked);
+      const text = `${nm(w.target)} está en el puesto ${w.rank} de ${catLabel(w.niche)} en España según la gente. ¿Muy alto o muy bajo?`;
+      proposals.push({ person: p, trend: { title: "¿En qué puesto está?", traffic: "", news: [] }, ranking, how: "idea",
+        tweet: { text }, reply: composeReply(p), png: await renderCard(p, ranking, await fetchPhoto(p)) });
+    }
   }
 
   // ── Previsualización ───────────────────────────────────────────────────────
@@ -89,12 +121,19 @@ async function main() {
 
   const real = proposals.filter(p => !p.demo);
   if (ACTIVE && real.length) {
-    const token = process.env.TELEGRAM_BOT_TOKEN, chat = process.env.TELEGRAM_CHAT_ID;
-    if (!token || !chat) throw new Error("Faltan TELEGRAM_BOT_TOKEN o TELEGRAM_CHAT_ID");
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    if (!token) { log("· Falta TELEGRAM_BOT_TOKEN: no se envía nada"); return; }
+    const chat = process.env.TELEGRAM_CHAT_ID || state.chatId || await discoverChat(token);
+    if (!chat) { log("· Escribe /start a tu bot de Telegram y vuelve a lanzar: aún no sé a qué chat mandar"); return; }
+    state.chatId = String(chat);
     for (const p of real) {
-      await telegramPhoto(token, chat, p.png, `${p.tweet.text}`);
-      await telegramText(token, chat, `Respuesta al tuit (publícala unos minutos después):\n\n${p.reply.text}`);
-      state.posts.push({ personId: p.person.id, trend: p.trend.title, at: new Date().toISOString() });
+      const intent = `https://x.com/intent/post?text=${encodeURIComponent(p.tweet.text)}`;
+      const head = p.how === "idea" ? `💡 Idea del día · ${p.trend.title}` : `🔥 Tendencia: «${p.trend.title}»`;
+      await telegramPhoto(token, chat, p.png,
+        `${head}\n\n${p.tweet.text}\n\n1) Guarda la imagen  2) Pulsa «Publicar en X» y adjúntala  3) Responde a tu tuit con el enlace de abajo`,
+        { inline_keyboard: [[{ text: "Publicar en X", url: intent }]] });
+      await telegramText(token, chat, p.reply.text);
+      state.posts.push({ personId: p.person.id, other: p.other?.id, trend: p.trend.title, at: new Date().toISOString() });
     }
     state.posts = state.posts.filter(x => Date.now() - Date.parse(x.at) < 60 * 864e5);
     writeFileSync(STATE_FILE, JSON.stringify(state, null, 2) + "\n");
@@ -116,10 +155,19 @@ function writeSummary(trends, proposals, discarded) {
   writeFileSync(f, md, { flag: "a" });
 }
 
-async function telegramPhoto(token, chat, png, caption) {
+// El chat al que escribir: el de la primera persona que mandó /start al bot (se guarda en state.json)
+async function discoverChat(token) {
+  const r = await fetch(`https://api.telegram.org/bot${token}/getUpdates`);
+  const j = await r.json().catch(() => ({}));
+  const m = (j.result || []).map(u => u.message).find(m => m?.chat?.type === "private");
+  return m?.chat?.id || null;
+}
+
+async function telegramPhoto(token, chat, png, caption, markup) {
   const fd = new FormData();
   fd.append("chat_id", chat);
-  fd.append("caption", caption);
+  fd.append("caption", caption.slice(0, 1024));
+  if (markup) fd.append("reply_markup", JSON.stringify(markup));
   fd.append("photo", new Blob([png], { type: "image/png" }), "peoplepick.png");
   const r = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, { method: "POST", body: fd });
   if (!r.ok) throw new Error(`Telegram sendPhoto ${r.status}: ${await r.text()}`);

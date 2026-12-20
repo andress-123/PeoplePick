@@ -33,7 +33,9 @@ for (let i = 0; i < todo.length; i += 40) {
     for (const [pid, q] of Object.entries(qids)) {
       const claims = j.entities?.[q]?.claims?.P2002 || [];
       const best = claims.find(c => c.rank === "preferred") || claims.find(c => c.rank === "normal");
-      handles[pid] = best?.mainsnak?.datavalue?.value || null;
+      const v = best?.mainsnak?.datavalue?.value || null;
+      // cuentas que no son de la persona (fundaciones, herederos…) no valen para mencionar
+      handles[pid] = v && !/fundaci|foundation|estate|legacy|museum|museo/i.test(v) ? v : null;
     }
   }
   for (const p of batch) if (!(p.id in handles)) handles[p.id] = null;

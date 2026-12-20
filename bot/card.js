@@ -82,7 +82,7 @@ export async function renderCard(person, ranking, photo) {
   if (ranking.hasRank) {
     const medal = ranking.catRank <= 3 ? ["#f59e0b", "#94a3b8", "#b45309"][ranking.catRank - 1] : ink;
     rankBlock = h("div", { display: "flex", flexDirection: "column", alignItems: "flex-start" }, [
-      h("div", { fontSize: 22, fontWeight: 600, color: muted, letterSpacing: 2, textTransform: "uppercase" }, `Ranking ${catEs(person.category)}`),
+      h("div", { fontSize: 22, fontWeight: 600, color: muted, letterSpacing: 2, textTransform: "uppercase" }, `Ranking ${ranking.catLabel || catEs(person.category)}`),
       h("div", { fontSize: 120, fontWeight: 800, color: medal, lineHeight: 1, marginTop: 6, letterSpacing: -4 }, `#${ranking.catRank}`),
       ranking.showCount
         ? h("div", { fontSize: 26, fontWeight: 600, color: muted, marginTop: 10 }, `${ranking.votes.toLocaleString("es-ES")} votos`)
@@ -110,7 +110,7 @@ export async function renderCard(person, ranking, photo) {
       h("div", { display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }, [
         h("div", { fontSize: person.name.length > 22 ? 58 : 72, fontWeight: 800, letterSpacing: -2.5, lineHeight: 1.02 }, person.name.replace(/\s*\(.*?\)/g, "")),
         h("div", { display: "flex", alignItems: "center", gap: 14, marginTop: 18, fontSize: 28, color: muted, fontWeight: 600 }, [
-          h("div", {}, catEs(person.category)),
+          h("div", {}, ranking.catLabel || catEs(person.category)),
           h("div", { color: "#cbd5e1" }, "·"),
           ...(flag ? [{ type: "img", props: { src: flag, width: 39, height: 26, style: { borderRadius: 4 } } }] : []),
           h("div", {}, COUNTRY_ES[person.country] || person.country),

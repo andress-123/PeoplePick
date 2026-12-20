@@ -1,14 +1,21 @@
 name: Bot de tendencias
+# X en modo asistido: el bot NO publica; te manda a Telegram el tuit (con menciones), la imagen
+# y un botón «Publicar en X». Publicas tú. Necesita el secreto TELEGRAM_BOT_TOKEN.
 on:
-  # X queda en pausa: solo TikTok. Se puede lanzar a mano desde Actions.
+  schedule:
+    - cron: "23 8-21 * * *"   # cada hora de 9:23 a 22:23 (invierno): tendencias de Google en España
+    - cron: "7 9 * * *"       # 10:07: ideas del día (cara a cara y "¿en qué puesto está?")
   workflow_dispatch:
     inputs:
       modo:
         description: "simulacion o activo"
         default: "simulacion"
       demo:
-        description: "ids de personas para tarjetas de prueba (ej: rosalia,pedro-sanchez)"
+        description: "ids de personas para tarjetas de prueba (ej: rosalia,ibai-llanos)"
         default: ""
+      ideas:
+        description: "true = ideas del día en vez de tendencias"
+        default: "false"
 permissions:
   contents: write
 concurrency: { group: bot, cancel-in-progress: false }
@@ -17,18 +24,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || github.ref_name }}
       - uses: actions/setup-node@v4
         with: { node-version: 20, cache: npm }
       - run: npm ci
       - name: Ejecutar el bot
         env:
-          BOT_MODE: ${{ github.event_name == 'push' && 'simulacion' || github.event.inputs.modo || vars.BOT_MODE || 'simulacion' }}
+          BOT_MODE: ${{ github.event_name == 'push' && 'simulacion' || github.event.inputs.modo || vars.BOT_MODE || 'activo' }}
           SITE_URL: ${{ vars.SITE_URL }}
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          BOT_DEMO: ${{ github.event_name == 'push' && 'rosalia,alberto-nunez-feijoo,lamine-yamal' || github.event.inputs.demo || vars.BOT_DEMO }}
-        run: node bot/run.js
+          BOT_DEMO: ${{ github.event.inputs.demo || vars.BOT_DEMO }}
+        run: node bot/run.js ${{ (github.event.schedule == '7 9 * * *' || github.event.inputs.ideas == 'true') && '--ideas' || '' }}
       - name: Publicar la previsualización en la rama bot-preview
         if: always()
         run: |
@@ -43,5 +52,5 @@ jobs:
           if ! git diff --quiet bot/state.json; then
             git config user.name "peoplepick-bot"
             git config user.email "peoplepick-bot@users.noreply.github.com"
-            git add bot/state.json && git commit -m "bot: historial de publicaciones" && git push
+            git add bot/state.json && git commit -m "bot: historial de publicaciones" && git pull --rebase -q && git push
           fi

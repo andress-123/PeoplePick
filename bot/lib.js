@@ -1,3 +1,4 @@
+import { rankPeople, fineCat, catLabel, ALL } from "../src/ranking.js";
 // Piezas del bot: tendencias, cruce con la base, filtros, ranking y textos.
 import { XMLParser } from "fast-xml-parser";
 import { CONFIG } from "./config.js";
@@ -116,18 +117,14 @@ export async function fetchCounts() {
   return Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, Number(v.integerValue ?? v.doubleValue ?? 0)]));
 }
 
-export function rankingFor(person, people, counts) {
-  const votes = counts[person.id] || 0;
-  if (votes <= 0) return { votes, hasRank: false };
-  const inCat = people.filter(p => p.category === person.category)
-    .map(p => counts[p.id] || 0).filter(v => v > 0).sort((a, b) => b - a);
-  const all = people.map(p => counts[p.id] || 0).filter(v => v > 0).sort((a, b) => b - a);
-  return {
-    votes, hasRank: true,
-    catRank: inCat.indexOf(votes) + 1,
-    rank: all.indexOf(votes) + 1,
-    showCount: votes >= CONFIG.minVotesToShowCount,
-  };
+// Puesto en su categoría fina (la misma que enseña la web), con los votos que ve la gente.
+// ranked = personas con .votes (withVotes). Nunca se enseñan cifras: solo el puesto.
+export function rankingFor(person, ranked) {
+  const cat = fineCat(person);
+  const list = rankPeople(ranked, { cat, country: ALL });
+  const i = list.findIndex(p => p.id === person.id);
+  if (i < 0) return { hasRank: false, catLabel: catLabel(cat) };
+  return { hasRank: true, catRank: list[i].rank, total: list.length, catLabel: catLabel(cat), cat, showCount: false };
 }
 
 // ── 5. Textos del tuit ───────────────────────────────────────────────────────
@@ -147,7 +144,7 @@ export function cleanHeadline(h) {
 }
 
 export function rankPhrase(r, person) {
-  const cat = catEs(person.category);
+  const cat = r.catLabel || catEs(person.category);
   if (!r.hasRank) return null;
   if (r.catRank === 1) return `en el número 1 de ${cat}`;
   return `en el puesto ${r.catRank} de ${cat}`;
@@ -168,25 +165,28 @@ const NO_RANK = [
   "Lo de {n} da para debate. {h}. ¿Merece subir en el ranking de {c}?",
 ];
 
-export function composeTweet(person, trend, r, seed = 0) {
+// "Ibai Llanos (@IbaiLlanos)" la primera vez que sale el nombre; sin cuenta conocida, solo el nombre.
+export const mention = (person, handle) => handle ? `${person.name.replace(/\s*\(.*?\)/g, "")} (@${handle})` : person.name.replace(/\s*\(.*?\)/g, "");
+
+export function composeTweet(person, trend, r, seed = 0, handle = null) {
   const headline = trend.news[0] ? cleanHeadline(trend.news[0].title) : `es tendencia en España`;
   const phrase = rankPhrase(r, person);
   const pool = phrase ? WITH_RANK : NO_RANK;
   const tag = hashtagFor(person, trend);
   for (let k = 0; k < pool.length; k++) {
     let t = pool[(seed + k) % pool.length]
-      .replace("{n}", person.name).replace("{h}", headline).replace("{r}", phrase || "")
-      .replace("{c}", catEs(person.category)).replace(/\.\./g, ".").replace(/\s+/g, " ").trim();
+      .replace("{n}", mention(person, handle)).replace("{h}", headline).replace("{r}", phrase || "")
+      .replace("{c}", r.catLabel || catEs(person.category)).replace(/\.\./g, ".").replace(/\s+/g, " ").trim();
     // el hashtag solo se añade si no repite literalmente el nombre ya escrito
     if (tag) t += ` ${tag}`;
     if ([...t].length <= 270) return { text: t, hashtag: tag, headline };
   }
   // titular demasiado largo: versión corta
-  const short = `${person.name} es tendencia. ${phrase ? `En PeoplePick está ${phrase}.` : ""} ¿Sube o baja? ${tag}`.replace(/\s+/g, " ").trim();
+  const short = `${mention(person, handle)} es tendencia. ${phrase ? `En PeoplePick está ${phrase}.` : ""} ¿Sube o baja? ${tag}`.replace(/\s+/g, " ").trim();
   return { text: short, hashtag: tag, headline };
 }
 
 export function composeReply(person) {
   const url = `${CONFIG.siteUrl}/p/${person.id}?utm_source=x&utm_medium=social&utm_campaign=tendencias`;
-  return { text: `Para votar a ${person.name} en un clic: ${url}`, url };
+  return { text: `¿Arriba o abajo? Vota a ${person.name.replace(/\s*\(.*?\)/g, "")} en un clic: ${url}`, url };
 }
