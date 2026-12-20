@@ -88,20 +88,20 @@ export function captionFor(plan, site = "peoplepick.app") {
   let text;
   if (plan.format === "pique") {
     const [a, b] = plan.people;
-    text = `${name(a)} va por delante de ${name(b)} ${where}. Por muy poco. ¿Lo cambiamos?`;
+    text = `${name(a)} va por delante de ${name(b)} ${where}. Por muy poco.`;
   } else if (plan.format === "top") {
-    text = `Los 5 de ${cat} que más gustan ${where}, según la gente. ¿Falta alguien?`;
+    text = `Así va el top 5 de ${TOP_NOUN[plan.niche] || cat} ${plan.country === ALL ? "del mundo" : `de ${countryName(plan.country)}`} en PeoplePick. ¿Falta alguien?`;
   } else {
     const [p] = plan.people;
     text = `${name(p)} está en el puesto ${plan.ranks[p.id]} de ${cat} ${where}. ¿Muy alto o muy bajo?`;
   }
-  return `${text}\n\nVota en ${site}${plan.path}\n\n${tag} #ranking #peoplepick`;
+  return `${text}\n\n¿Quieres cambiarlo? Vota ya en ${site}${plan.path}\n\n${tag} #ranking #peoplepick`;
 }
 
-// Títulos del top por nicho (vídeo)
-export const TOP_TITLE = { futbol: "Los 5 futbolistas", internet: "Los 5 streamers", urbano: "Los 5 artistas urbanos", pop: "Los 5 del pop",
-  television: "Los 5 de la tele", cine: "Los 5 del cine", tenis: "Los 5 tenistas", motor: "Los 5 pilotos", baloncesto: "Los 5 del baloncesto",
-  gastronomia: "Los 5 chefs", flamenco: "Los 5 del flamenco", rock: "Los 5 del rock" };
+// Cómo se nombra a la gente de cada nicho en los tops (sin "favoritos" ni "que más gustan": es un ranking)
+export const TOP_NOUN = { futbol: "futbolistas", internet: "streamers", urbano: "artistas urbanos", pop: "artistas pop",
+  television: "caras de la tele", cine: "actores", tenis: "tenistas", motor: "pilotos", baloncesto: "baloncestistas",
+  gastronomia: "chefs", flamenco: "artistas de flamenco", rock: "rockeros" };
 
 /** Descripción del vídeo de adelantamiento. */
 export function overtakeCaption(ev, people, site = "peoplepick.app") {
@@ -109,8 +109,8 @@ export function overtakeCaption(ev, people, site = "peoplepick.app") {
   const name = id => P[id].name.replace(/\s*\(.*?\)/g, "");
   const list = `${ev.niche === ALL ? "el ranking general" : `el ranking de ${catLabel(ev.niche)}`} ${ev.country === ALL ? "mundial" : `de ${countryName(ev.country)}`}`;
   const text = ev.leader
-    ? `${name(ev.passed)} ya no es el nº1 en ${list} de PeoplePick. ${name(ev.mover)} le ha quitado el puesto. ¿Lo cambiamos?`
-    : `${name(ev.mover)} acaba de adelantar a ${name(ev.passed)} en ${list} de PeoplePick. ¿Lo cambiamos?`;
+    ? `${name(ev.passed)} ya no es el nº1 en ${list} de PeoplePick. ${name(ev.mover)} le ha quitado el puesto.`
+    : `${name(ev.mover)} acaba de adelantar a ${name(ev.passed)} en ${list} de PeoplePick.`;
   const tag = ev.niche === ALL ? "#famosos" : "#" + (NICHE_TAGS[ev.niche] || ev.niche);
-  return `${text}\n\nVota en ${site}${ev.path}\n\n${tag} #ranking #peoplepick`;
+  return `${text}\n\n¿Quieres cambiarlo? Vota ya en ${site}${ev.path}\n\n${tag} #ranking #peoplepick`;
 }

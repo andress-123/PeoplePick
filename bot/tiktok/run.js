@@ -10,12 +10,12 @@
 //
 // Reglas: nada de política, sin cifras de votos, nadie repetido en 14 días (salvo noticias), máx. 2 al día.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
-import { withVotes, rankPeople, pathForFilters, ALL } from "../../src/ranking.js";
+import { withVotes, rankPeople, pathForFilters, countryName, ALL } from "../../src/ranking.js";
 import { fetchCounts } from "../lib.js";
 import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
 import { fetchPhoto, FONTS } from "../card.js";
-import { planToday, overtakeCaption, captionFor, TOP_TITLE } from "./plan.js";
+import { planToday, overtakeCaption, captionFor, TOP_NOUN } from "./plan.js";
 import { snapshot, findOvertakes } from "./events.js";
 import { overtakeScene, topScene, renderVideo, renderFrame } from "./video.js";
 import { postVideo } from "./zernio.js";
@@ -74,8 +74,8 @@ async function topPiece(niche, country, ranked, byId) {
   const path = pathForFilters({ cat: niche, country });
   const photos = await photosFor(ids, byId);
   const plan = { format: "top", niche, country, people: ids.map(id => byId[id]), path };
-  const ev = { niche, country, path, ids, people: byId, kicker: `Ranking de PeoplePick · ${country === ALL ? "Mundo" : "España"}`,
-    title: [TOP_TITLE[niche] || "Los 5", "que más gustan"] };
+  const ev = { niche, country, path, ids, people: byId, kicker: "Ranking de PeoplePick",
+    title: [`Top 5 ${TOP_NOUN[niche] || "del ranking"}`, country === ALL ? "del mundo" : `de ${countryName(country)}`] };
   return { kind: "top", scene: topScene(ev, photos), caption: captionFor(plan, SITE), people: ids, key: `top|${niche}|${country}`, label: `Top 5 ${niche}` };
 }
 

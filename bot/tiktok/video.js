@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { FONTS, flagDataUri, initials } from "../card.js";
 import { catLabel, countryName, fineCat, ALL } from "../../src/ranking.js";
 
-export const W = 1080, H = 1920, FPS = 30;
+export const W = 1080, H = 1920, FPS = 60;   // 60 fps: movimiento más limpio
 const BLUE = "#2563eb", INK = "#09090b", MUTED = "#64748b", LINE = "#eef2f7", UP = "#16a34a", DOWN = "#dc2626";
 const MEDAL = { 1: "#f59e0b", 2: "#94a3b8", 3: "#c2763b" };
 
@@ -15,6 +15,7 @@ const MEDAL = { 1: "#f59e0b", 2: "#94a3b8", 3: "#c2763b" };
 const clamp = x => Math.max(0, Math.min(1, x));
 const prog = (t, a, b) => clamp((t - a) / (b - a));                       // 0→1 entre a y b (segundos)
 const easeOut = x => 1 - Math.pow(1 - x, 3);
+const smooth = x => x * x * x * (x * (x * 6 - 15) + 10);          // arranque y frenada suaves, sin rebote
 const easeInOut = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 const back = x => { const c = 1.6; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
 const lerp = (a, b, x) => a + (b - a) * x;
@@ -79,7 +80,7 @@ function headline(lines, t, start = 0) {
   const big = Math.min(...lines.filter(l => !l.size).map(l => fit(l.text)));   // mismo cuerpo en todas las líneas grandes
   return h("div", { flexDirection: "column" }, lines.map((l, i) => {
     const x = easeOut(prog(t, start + i * 0.12, start + i * 0.12 + 0.55));
-    return h("div", { opacity: x, transform: `translateY(${(1 - x) * 40}px)`, fontSize: l.size || big, fontWeight: l.weight || 900,
+    return h("div", { opacity: x, transform: `translateY(${Math.round((1 - x) * 40)}px)`, fontSize: l.size || big, fontWeight: l.weight || 900,
       color: l.color || INK, letterSpacing: l.size && l.size < 60 ? -0.5 : -3, lineHeight: 1.06, marginTop: l.gap || 0 }, l.text);
   }));
 }
@@ -94,10 +95,11 @@ function topSlot(lines, path, t, ctaAt) {
 }
 
 function cta(path, t, start) {
-  const x = back(prog(t, start, start + 0.6));
-  return h("div", { flexDirection: "column", alignItems: "flex-start", opacity: clamp(x), transform: `translateY(${(1 - clamp(x)) * 50}px)` }, [
-    h("div", { fontSize: 96, fontWeight: 900, color: INK, letterSpacing: -3 }, "¿Lo cambiamos?"),
-    h("div", { marginTop: 22, padding: "26px 40px", borderRadius: 999, background: BLUE, color: "#fff", fontSize: 42, fontWeight: 800 }, `peoplepick.app${path}`),
+  const x = easeOut(prog(t, start, start + 0.7));
+  return h("div", { flexDirection: "column", alignItems: "flex-start", opacity: x, transform: `translateY(${Math.round((1 - x) * 40)}px)` }, [
+    h("div", { fontSize: 88, fontWeight: 900, color: INK, letterSpacing: -3 }, "¿Quieres cambiarlo?"),
+    h("div", { marginTop: 22, alignItems: "center", gap: 18, padding: "24px 38px", borderRadius: 999, background: BLUE, color: "#fff", fontSize: 40, fontWeight: 800 }, [
+      h("div", {}, "Vota ya"), h("div", { opacity: .55 }, "·"), h("div", { fontWeight: 600 }, `peoplepick.app${path}`)]),
   ]);
 }
 
@@ -131,18 +133,17 @@ export function overtakeScene(ev, photos) {
   const ids = ev.before;
   const duration = 9.5;
   const draw = t => {
-    const swap = easeInOut(prog(t, 2.3, 3.5));
+    const swap = smooth(prog(t, 2.2, 3.6));
     const rowsEls = ids.map((id, i) => {
       const from = i, to = ev.after.indexOf(id);
-      const y = lerp(from, to, swap) * ROW_H;
+      const y = Math.round(lerp(from, to, swap) * ROW_H);
       const appear = easeOut(prog(t, 0.5 + i * 0.08, 1.0 + i * 0.08));
       const isMover = id === ev.mover, isPassed = id === ev.passed;
       const rank = (swap < 0.5 ? from : to) + firstRank;
       const mark = isMover ? "up" : isPassed && swap > 0.5 ? "down" : null;
       const markAmt = isMover ? prog(t, 1.5, 1.9) : prog(t, 3.0, 3.4);
-      const lift = isMover ? Math.sin(Math.PI * swap) : 0;
       return h("div", { position: "absolute", left: 0, top: y, width: "100%", opacity: appear,
-        transform: `translateX(${(1 - appear) * 60}px) scale(${1 + lift * 0.04})` },
+        transform: `translateX(${Math.round((1 - appear) * 60)}px)` },
         [row(P[id], photos[id], rank, { mark, markAmt, glow: isMover ? prog(t, 1.5, 1.9) : isPassed ? prog(t, 3.0, 3.4) : 0 })]);
     });
     // la fila que sube, encima de las demás
@@ -167,10 +168,10 @@ export function topScene(ev, photos) {
       const order = ev.ids.length - 1 - i;                    // el 5 aparece primero
       const s = 1.3 + order * 0.85;
       const x = prog(t, s, s + 0.5);
-      const pop = back(x);
+      const pop = easeOut(x);
       const isFirst = i === 0;
-      return h("div", { position: "absolute", left: 0, top: i * ROW_H, width: "100%", opacity: clamp(x * 1.6),
-        transform: `translateY(${(1 - clamp(pop)) * 50}px)` },
+      return h("div", { position: "absolute", left: 0, top: i * ROW_H, width: "100%", opacity: easeOut(x),
+        transform: `translateY(${Math.round((1 - pop) * 40)}px)` },
         [row(P[id], photos[id], i + 1, { mark: isFirst ? "up" : null, markAmt: prog(t, s + 0.4, s + 0.8), glow: isFirst ? prog(t, s + 0.4, s + 0.8) : 0 })]);
     });
     return frame([
