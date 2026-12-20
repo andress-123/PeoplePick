@@ -8,6 +8,8 @@ const accountId = await tiktokAccountId();
 console.log("Cuenta de TikTok en Zernio:", accountId);
 try { show("Opciones de la cuenta (creator-info)", await call(`/accounts/${accountId}/tiktok/creator-info?mediaType=video`)); }
 catch (e) { console.log("creator-info:", e.message); }
+try { show("Canciones en tendencia en España (crudo)", await call(`/accounts/${accountId}/tiktok/commercial-music?countryCode=ES`)); }
+catch (e) { console.log("commercial-music:", e.message); }
 const list = await call("/posts?limit=8");
 const posts = list.posts || list.data || [];
 for (const p of posts) {

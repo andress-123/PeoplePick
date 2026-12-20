@@ -51,9 +51,31 @@ async function privacyFor(accountId) {
   return "PUBLIC_TO_EVERYONE";
 }
 
-export async function postVideo({ mp4, caption, draft }) {
+/**
+ * Una canción en tendencia en España de la Commercial Music Library de TikTok (la única que TikTok
+ * deja poner por API; está libre de derechos para cuentas de empresa). Evita repetir las últimas usadas.
+ * Devuelve { id, name } o lanza error: sin música no se publica.
+ */
+export async function trendingTrack(accountId, avoid = []) {
+  const j = await call(`/accounts/${accountId}/tiktok/commercial-music?countryCode=${process.env.TIKTOK_MUSIC_COUNTRY || "ES"}`);
+  const list = j.tracks || j.data || j.music || (Array.isArray(j) ? j : []);
+  const tracks = list.map(t => ({
+    id: t.musicSoundId || t.trendingClip?.soundId || t.trending_song_clip?.song_clip_id || t.trendingSongClip?.songClipId || t.id,
+    name: [t.title || t.commercial_music_name || t.name, t.artist || t.artistName].filter(Boolean).join(" · "),
+    rank: t.rank_position || t.rankPosition || t.rank || 999,
+  })).filter(t => t.id).sort((a, b) => a.rank - b.rank);
+  if (!tracks.length) throw new Error(`Zernio no devolvió canciones en tendencia: ${JSON.stringify(j).slice(0, 300)}`);
+  const pool = tracks.slice(0, 15).filter(t => !avoid.includes(t.id));
+  const pick = (pool.length ? pool : tracks)[Math.floor(Math.random() * Math.min(5, (pool.length ? pool : tracks).length))];
+  return pick;
+}
+
+export async function postVideo({ mp4, caption, draft, avoidTracks = [] }) {
   const accountId = await tiktokAccountId();
   const privacy = draft ? "PUBLIC_TO_EVERYONE" : await privacyFor(accountId);
+  // Siempre con un audio en tendencia (en borrador TikTok no conserva la música, así que solo en directo)
+  const track = draft ? null : await trendingTrack(accountId, avoidTracks);
+  if (track) console.log(`· Audio en tendencia: ${track.name || track.id}`);
   const url = await upload(mp4, `peoplepick-${Date.now()}.mp4`, "video/mp4");
   const res = await call("/posts", {
     method: "POST",
@@ -67,6 +89,7 @@ export async function postVideo({ mp4, caption, draft }) {
         allow_duet: true,
         allow_stitch: true,
         video_cover_timestamp_ms: 4600,
+        ...(track ? { musicSoundInfo: { musicSoundId: track.id, musicSoundVolume: 100, videoOriginalSoundVolume: 0 } } : {}),
         content_preview_confirmed: true,
         express_consent_given: true,
         ...(draft ? { draft: true } : {}),
@@ -75,6 +98,7 @@ export async function postVideo({ mp4, caption, draft }) {
     },
   });
   const post = res.post || res;
+  post._track = track;
   // Espera un poco y cuenta cómo ha ido en TikTok (el envío es asíncrono)
   const id = post._id || post.id;
   for (let i = 0; id && i < 12; i++) {
