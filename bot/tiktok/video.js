@@ -106,9 +106,12 @@ function cta(path, t, start) {
 
 function card(niche, country, rowsEls, height, label) {
   const where = label || (country === ALL ? "Todo el mundo" : countryName(country));
-  return h("div", { flexDirection: "column", width: "100%", background: "#fff", borderRadius: 40, border: "2px solid #e5e9f0", overflow: "hidden" }, [
-    h("div", { padding: "28px 34px", gap: 14, borderBottom: `2px solid ${LINE}` }, [filterPill(catLabel(niche)), filterPill(where)]),
-    h("div", { position: "relative", width: "100%", height, overflow: "hidden" }, rowsEls),
+  // La cabecera se pinta encima de las filas (sin recortes extra, que con resvg son lentos):
+  // lo que asoma por arriba al desplazar la lista queda tapado y el borde redondeado recorta el resto.
+  const HEAD = 124;
+  return h("div", { position: "relative", flexDirection: "column", width: "100%", background: "#fff", borderRadius: 40, border: "2px solid #e5e9f0", overflow: "hidden", height: HEAD + height }, [
+    h("div", { position: "absolute", left: 0, top: HEAD, width: "100%", height }, rowsEls),
+    h("div", { position: "absolute", left: 0, top: 0, width: "100%", height: HEAD, alignItems: "center", padding: "0 34px", gap: 14, background: "#fff", borderBottom: `2px solid ${LINE}` }, [filterPill(catLabel(niche)), filterPill(where)]),
   ]);
 }
 
