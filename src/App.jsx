@@ -1,13 +1,13 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { ChevronUp, ChevronDown, Search, Plus, X, ArrowUpDown, ArrowUp, CheckCircle2, AlertCircle, Shield, Check, Trash2, Share2, Download, ListChecks } from "lucide-react";
+import { ChevronUp, ChevronDown, Search, Plus, X, ArrowUpDown, ArrowUp, CheckCircle2, AlertCircle, Shield, Check, Trash2, Share2, Download, ListChecks, Heart } from "lucide-react";
 import PEOPLE_DATA from "../data/people.json";
 import SEED_VOTES from "../data/seed.json"; // base de arranque simulada (scripts/seed-base.py); se suma a los votos reales
 import { db, auth, googleProvider, firebaseReady } from "./firebase.js";
 import { applyVote, nextValue, VALUE, ANON_LIMIT } from "./voteOps.js";
 import { CATEGORIES, fineCat, catLabel, catIcon, broadFor, countryName, COUNTRY_ES, filtersFromPath, pathForFilters, rankPeople, withVotes, ALL, DEFAULT_COUNTRY, CATEGORY_PRIORITY, COUNTRY_PRIORITY, byPriority } from "./ranking.js";
 import { makeVoteImage } from "./voteCard.js";
-import { CONTACT_EMAIL } from "./site.js";
+import { CONTACT_EMAIL, DONATE_URL } from "./site.js";
 import { doc, onSnapshot, collection, query, where, getDocs, getDoc, setDoc, deleteDoc, addDoc, serverTimestamp } from "firebase/firestore";
 import { onAuthStateChanged, signInWithPopup, signInAnonymously, linkWithPopup, signInWithCredential, GoogleAuthProvider, signOut } from "firebase/auth";
 
@@ -562,6 +562,7 @@ export default function App() {
   const [detailPerson,  setDetailPerson]  = useState(null);
   const [adminOpen,     setAdminOpen]     = useState(false);
   const [infoOpen,      setInfoOpen]      = useState(false);
+  const [donateOpen,    setDonateOpen]    = useState(false);
   const [myVotesOpen,   setMyVotesOpen]   = useState(false);
   const [myVotesTab,    setMyVotesTab]    = useState("up");
   const [myVotesSnap,   setMyVotesSnap]   = useState({}); // votos al abrir: las filas no saltan de pestaña mientras cambias
@@ -963,6 +964,7 @@ export default function App() {
         <div style={{display:"flex",alignItems:"center",gap:10}}>
           <span style={{fontSize:11,color:"#c4c9d4",fontWeight:400}}>© 2026 PeoplePick</span>
           <button onClick={()=>setInfoOpen(true)} style={{fontSize:11,color:"#94a3b8",fontWeight:600,border:"none",background:"transparent",cursor:"pointer",padding:"4px 0"}}>Cómo funciona</button>
+          <button onClick={()=>setDonateOpen(true)} style={{fontSize:11,color:"#e11d48",fontWeight:700,border:"none",background:"transparent",cursor:"pointer",padding:"4px 0",display:"flex",alignItems:"center",gap:4}}><Heart size={11} fill="#e11d48"/> Apoyar</button>
         </div>
         <div style={{display:"flex",alignItems:"center",gap:14}}>
         {user?.isAnonymous && firebaseReady && (
@@ -1138,6 +1140,33 @@ export default function App() {
         );
       })()}
 
+      {/* ── APOYAR EL PROYECTO ── */}
+      {donateOpen && (
+        <div style={{position:"fixed",inset:0,zIndex:170,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(0,0,0,0.3)",backdropFilter:"blur(4px)",padding:16}} onClick={e=>e.target===e.currentTarget&&setDonateOpen(false)}>
+          <div className="fu" style={{background:"#fff",borderRadius:24,padding:28,width:"100%",maxWidth:420,boxShadow:"0 8px 40px rgba(0,0,0,0.12)",maxHeight:"88vh",overflowY:"auto"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:16}}>
+              <div style={{width:44,height:44,borderRadius:14,background:"#fff1f2",display:"flex",alignItems:"center",justifyContent:"center"}}><Heart size={22} fill="#e11d48" style={{color:"#e11d48"}}/></div>
+              <button onClick={()=>setDonateOpen(false)} aria-label="Cerrar" style={{padding:8,borderRadius:"50%",border:"none",background:"#f8fafc",cursor:"pointer",display:"flex"}}><X size={16} style={{color:"#94a3b8"}}/></button>
+            </div>
+            <h2 style={{fontSize:22,fontWeight:800,margin:"0 0 12px",letterSpacing:-.5}}>Un ranking independiente</h2>
+            <div style={{color:"#334155",fontSize:14.5,lineHeight:1.6,display:"flex",flexDirection:"column",gap:10}}>
+              <p style={{margin:0}}>PeoplePick es un proyecto sin ánimo de lucro. Queremos construir un listado independiente que muestre, en tiempo real, lo que piensa la gente sobre quienes marcan la conversación.</p>
+              <p style={{margin:0}}>Nadie puede pagar para subir ni para bajar: el orden lo decide solo el voto de cada persona.</p>
+              <p style={{margin:0}}>Mantenerlo cuesta dinero y horas: servidores, dominio, desarrollo y moderación. Si te gusta la idea, puedes ayudar a que siga con un donativo.</p>
+            </div>
+            {DONATE_URL ? (
+              <a href={DONATE_URL} target="_blank" rel="noopener noreferrer"
+                style={{marginTop:22,width:"100%",padding:"14px 0",borderRadius:999,background:"#e11d48",color:"#fff",fontWeight:800,fontSize:15,textDecoration:"none",display:"flex",alignItems:"center",justifyContent:"center",gap:8,boxShadow:"0 6px 20px #e11d4840"}}>
+                <Heart size={16} fill="#fff"/> Hacer un donativo
+              </a>
+            ) : (
+              <div style={{marginTop:22,width:"100%",padding:"14px 0",borderRadius:999,background:"#f1f5f9",color:"#94a3b8",fontWeight:700,fontSize:14,textAlign:"center"}}>Los donativos estarán disponibles muy pronto</div>
+            )}
+            <p style={{margin:"12px 0 0",fontSize:12,color:"#94a3b8",textAlign:"center"}}>Todo lo que se recibe se destina a mantener y mejorar PeoplePick.</p>
+          </div>
+        </div>
+      )}
+
       {/* ── CÓMO FUNCIONA ── */}
       {infoOpen && (
         <div style={{position:"fixed",inset:0,zIndex:170,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(0,0,0,0.3)",backdropFilter:"blur(4px)",padding:16}} onClick={e=>e.target===e.currentTarget&&setInfoOpen(false)}>
@@ -1151,6 +1180,7 @@ export default function App() {
               <li style={{listStyle:"disc",background:"none"}}>Nadie ve a quién votas, salvo que tú lo compartas.</li>
               <li style={{listStyle:"disc",background:"none"}}>El ranking parte de una estimación inicial de votos que se va diluyendo con los votos de la gente.</li>
               <li style={{listStyle:"disc",background:"none"}}>¿Echas de menos a alguien? Sugiérelo con el botón +.</li>
+              <li style={{listStyle:"disc",background:"none"}}>PeoplePick es un proyecto sin ánimo de lucro. <button onClick={()=>{setInfoOpen(false);setDonateOpen(true);}} style={{border:"none",background:"none",padding:0,color:"#e11d48",fontWeight:700,cursor:"pointer",fontSize:14}}>Apóyalo</button>.</li>
             </ul>
             <p style={{margin:"20px 0 0",fontSize:12,color:"#94a3b8",display:"flex",gap:14,flexWrap:"wrap"}}>
               {CONTACT_EMAIL && <a href={`mailto:${CONTACT_EMAIL}`} style={{color:"#64748b"}}>Contacto</a>}
