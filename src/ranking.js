@@ -147,8 +147,3 @@ export function rankPeople(people, { cat = ALL, country = ALL, order = "most_vot
 /** Votos que se muestran: base de arranque + votos reales. */
 export const withVotes = (people, seed, counts) =>
   people.map(p => ({ ...p, votes: (seed[p.id] || 0) + (counts[p.id] || 0) }));
-
-/** "Mi top 5": las personas a las que la cuenta ha subido, por su puesto en el ranking general. */
-export function myTop(people, myVotes, n = 5) {
-  return people.filter(p => myVotes[p.id] === "up").sort((a, b) => b.votes - a.votes).slice(0, n);
-}

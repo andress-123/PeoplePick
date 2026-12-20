@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fineCat, filtersFromPath, pathForFilters, rankPeople, withVotes, myTop, CATEGORIES, countryName, ALL } from "../src/ranking.js";
+import { fineCat, filtersFromPath, pathForFilters, rankPeople, withVotes, CATEGORIES, countryName, ALL } from "../src/ranking.js";
 
 const people = JSON.parse(readFileSync(new URL("../data/people.json", import.meta.url), "utf8"));
 const byId = id => people.find(p => p.id === id);
@@ -57,11 +57,6 @@ test("ordenar, invertir y empates", () => {
 test("votos mostrados = base de arranque + reales", () => {
   const ps = withVotes([{ id: "a" }, { id: "b" }], { a: 100 }, { a: 2, b: -1 });
   assert.deepEqual(ps.map(p => p.votes), [102, -1]);
-});
-
-test("mi top 5: solo votos a favor, por puesto general", () => {
-  const ps = [{ id: "a", votes: 1 }, { id: "b", votes: 50 }, { id: "c", votes: 9 }, { id: "d", votes: 99 }];
-  assert.deepEqual(myTop(ps, { a: "up", b: "up", c: "down", d: "up" }).map(p => p.id), ["d", "b", "a"]);
 });
 
 test("todos los países de la base tienen nombre en español", () => {

@@ -4,8 +4,8 @@ import PEOPLE_DATA from "../data/people.json";
 import SEED_VOTES from "../data/seed.json"; // base de arranque simulada (scripts/seed-base.py); se suma a los votos reales
 import { db, auth, googleProvider, firebaseReady } from "./firebase.js";
 import { applyVote, nextValue, VALUE, ANON_LIMIT } from "./voteOps.js";
-import { CATEGORIES, fineCat, catLabel, catIcon, broadFor, countryName, COUNTRY_ES, filtersFromPath, pathForFilters, rankPeople, withVotes, myTop, ALL } from "./ranking.js";
-import { makeTop5Image } from "./top5.js";
+import { CATEGORIES, fineCat, catLabel, catIcon, broadFor, countryName, COUNTRY_ES, filtersFromPath, pathForFilters, rankPeople, withVotes, ALL } from "./ranking.js";
+import { makeVoteImage } from "./voteCard.js";
 import { CONTACT_EMAIL } from "./site.js";
 import { doc, onSnapshot, collection, query, where, getDocs, getDoc, setDoc, deleteDoc, addDoc, serverTimestamp } from "firebase/firestore";
 import { onAuthStateChanged, signInWithPopup, signInAnonymously, linkWithPopup, signInWithCredential, GoogleAuthProvider, signOut } from "firebase/auth";
@@ -203,7 +203,7 @@ function FilterPicker({ label, icon, value, options, getLabel, getName = o => o,
 }
 
 // ── Person Detail Panel ───────────────────────────────────────────────────────
-function DetailPanel({ person, rank, voteState, onVote, onClose, onShare }) {
+function DetailPanel({ person, rank, voteState, onVote, onClose, onShare, onShareVote, shareBusy }) {
   const rs = rank ? RANK_STYLE[rank] : undefined;
   const credit = usePhotoCredit(person);
   return (
@@ -253,6 +253,12 @@ function DetailPanel({ person, rank, voteState, onVote, onClose, onShare }) {
             <ChevronDown size={20}/> Bajar
           </button>
         </div>
+        {voteState && (
+          <button onClick={()=>onShareVote(person,voteState)} disabled={shareBusy}
+            style={{marginTop:12,width:"100%",padding:"12px 0",borderRadius:16,border:"none",background:voteState==="up"?"#15803d":"#b91c1c",color:"#fff",fontWeight:700,fontSize:14,cursor:shareBusy?"wait":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+            <Share2 size={16}/> {shareBusy ? "Creando imagen…" : `Comparte tu voto ${voteState==="up"?"a favor":"en contra"}`}
+          </button>
+        )}
         <p style={{textAlign:"center",fontSize:12,color:"#94a3b8",margin:"14px 0 0"}}>Un voto por persona. Puedes cambiarlo cuando quieras.{" "}
           <button onClick={onShare} style={{border:"none",background:"none",color:"#2563eb",fontWeight:600,fontSize:12,cursor:"pointer",padding:0}}>Copiar enlace</button>
         </p>
@@ -509,8 +515,10 @@ export default function App() {
   const [detailPerson,  setDetailPerson]  = useState(null);
   const [adminOpen,     setAdminOpen]     = useState(false);
   const [infoOpen,      setInfoOpen]      = useState(false);
-  const [top5,          setTop5]          = useState(null); // { url, blob } de la imagen "Mi top 5"
-  const [top5Busy,      setTop5Busy]      = useState(false);
+  const [shareImg,      setShareImg]      = useState(null); // { url, blob, person, dir } imagen del voto para compartir
+  const [shareBusy,     setShareBusy]     = useState(false);
+  const [justVoted,     setJustVoted]     = useState(null); // { id, dir } para el aviso "Comparte tu voto"
+  const justVotedTimer = useRef(null);
   const [scrollTop,     setScrollTop]     = useState(0);
   const [showUp,        setShowUp]        = useState(false);
   const [navHidden,     setNavHidden]     = useState(false);
@@ -563,28 +571,33 @@ export default function App() {
   const toastTimer = useRef(null);
   const showToast = useCallback(msg=>{ setToast(msg); clearTimeout(toastTimer.current); toastTimer.current=setTimeout(()=>setToast(""),3200); },[]);
 
-  // ── "Mi top 5": imagen vertical para compartir ─────────────────────────
-  const myTopList = useMemo(()=>myTop(people, votes),[people,votes]);
-  const openTop5 = useCallback(async()=>{
-    if(top5Busy || myTopList.length===0) return;
-    setTop5Busy(true);
+  // ── Compartir un voto: imagen vertical "He votado a favor / en contra de…" ──
+  const openShareVote = useCallback(async(person, dir)=>{
+    if(shareBusy || !person || !dir) return;
+    setShareBusy(true); setJustVoted(null);
     try {
       const host = window.location.host.replace(/^www\./,"");
+      const inCat = rankPeople(people,{cat:fineCat(person)});
+      const pos = inCat.findIndex(p=>p.id===person.id)+1;
+      const rank = pos ? { pos, total: inCat.length } : null;
+      const [photoUrl, credit] = await Promise.all([photoUrlFor(person).catch(()=>null), photoCreditFor(person).catch(()=>null)]);
       let blob;
-      try { blob = await makeTop5Image(myTopList, photoUrlFor, host, photoCreditFor); }
-      catch { blob = await makeTop5Image(myTopList, async()=>null, host); } // si alguna foto no deja exportar, sin fotos
+      try { blob = await makeVoteImage({person, dir, rank, photoUrl, credit, host}); }
+      catch { blob = await makeVoteImage({person, dir, rank, photoUrl:null, credit:null, host}); } // si la foto no deja exportar, sin foto
       if(!blob) throw new Error("sin imagen");
-      setTop5(prev=>{ if(prev) URL.revokeObjectURL(prev.url); return { blob, url: URL.createObjectURL(blob) }; });
+      setShareImg(prev=>{ if(prev) URL.revokeObjectURL(prev.url); return { blob, url: URL.createObjectURL(blob), person, dir }; });
     } catch { showToast("No se pudo crear la imagen."); }
-    finally { setTop5Busy(false); }
-  },[myTopList,top5Busy,showToast]);
-  const shareTop5 = useCallback(async()=>{
-    if(!top5) return;
-    const file = new File([top5.blob], "mi-top-5-peoplepick.png", { type:"image/png" });
-    const text = `Mi top 5 en PeoplePick. ¿Y el tuyo? ${window.location.origin}`;
-    if(navigator.canShare?.({files:[file]})){ try { await navigator.share({files:[file], text}); } catch {} return; }
-    const a=document.createElement("a"); a.href=top5.url; a.download=file.name; a.click();
-  },[top5]);
+    finally { setShareBusy(false); }
+  },[people,shareBusy,showToast]);
+  const shareVote = useCallback(async()=>{
+    if(!shareImg) return;
+    const { person, dir } = shareImg;
+    const file = new File([shareImg.blob], `voto-${person.id}-peoplepick.png`, { type:"image/png" });
+    const text = `He votado ${dir==="up"?"a favor":"en contra"} de ${person.name} en PeoplePick. ¿Y tú?`;
+    const url = `${window.location.origin}/p/${person.id}`;
+    if(navigator.canShare?.({files:[file]})){ try { await navigator.share({files:[file], text:`${text} ${url}`}); } catch {} return; }
+    const a=document.createElement("a"); a.href=shareImg.url; a.download=file.name; a.click();
+  },[shareImg]);
 
   useEffect(()=>{
     if(!firebaseReady) return;
@@ -662,7 +675,12 @@ export default function App() {
     setPulse(prev=>({...prev,[id]:true}));
     setTimeout(()=>setPulse(prev=>({...prev,[id]:false})),350);
     if(cur===0 && nxt!==0) { myCountRef.current+=1; setMyCount(c=>c+1); }
-    try { await applyVote(db,uid,id,cur,nxt); }
+    try {
+      await applyVote(db,uid,id,cur,nxt);
+      clearTimeout(justVotedTimer.current);
+      if(nxtDir){ setJustVoted({id,dir:nxtDir}); justVotedTimer.current=setTimeout(()=>setJustVoted(null),7000); }
+      else setJustVoted(null);
+    }
     catch(e){
       setVotes(v=>{ const n={...v}; if(curDir) n[id]=curDir; else delete n[id]; votesRef.current=n; return n; });
       if(cur===0 && nxt!==0) { myCountRef.current-=1; setMyCount(c=>Math.max(0,c-1)); }
@@ -914,6 +932,8 @@ export default function App() {
             voteState={votes[vkey(detailPerson.id)]||null}
             onVote={handleVote}
             onClose={closePerson}
+            onShareVote={openShareVote}
+            shareBusy={shareBusy}
             onShare={()=>{
               const url=`${window.location.origin}/p/${live.id}`;
               (navigator.clipboard?.writeText(url)||Promise.reject()).then(()=>showToast("Enlace copiado")).catch(()=>showToast(url));
@@ -975,24 +995,24 @@ export default function App() {
         </div>
       )}
 
-      {/* ── MI TOP 5 ── */}
-      {myTopList.length>=3 && !top5 && (
-        <button onClick={openTop5} disabled={top5Busy}
-          style={{position:"fixed",left:16,bottom:52,zIndex:95,display:"flex",alignItems:"center",gap:8,padding:"10px 16px",borderRadius:999,border:"none",background:"#2563eb",color:"#fff",fontSize:13,fontWeight:700,cursor:top5Busy?"wait":"pointer",boxShadow:"0 6px 24px #2563eb55"}}>
-          <Share2 size={15}/> {top5Busy ? "Creando…" : "Comparte tu top 5"}
+      {/* ── COMPARTIR VOTO ── */}
+      {justVoted && !shareImg && !detailPerson && (()=>{ const p=people.find(x=>x.id===justVoted.id); return p && (
+        <button onClick={()=>openShareVote(p,justVoted.dir)} disabled={shareBusy} className="fu"
+          style={{position:"fixed",left:"50%",transform:"translateX(-50%)",bottom:52,zIndex:95,display:"flex",alignItems:"center",gap:8,padding:"10px 18px",borderRadius:999,border:"none",background:justVoted.dir==="up"?"#15803d":"#b91c1c",color:"#fff",fontSize:13,fontWeight:700,cursor:shareBusy?"wait":"pointer",boxShadow:"0 6px 24px rgba(0,0,0,.18)",whiteSpace:"nowrap"}}>
+          <Share2 size={15}/> {shareBusy ? "Creando…" : `Comparte tu voto ${justVoted.dir==="up"?"a favor":"en contra"} de ${p.name.split(" ")[0]}`}
         </button>
-      )}
-      {top5 && (
-        <div style={{position:"fixed",inset:0,zIndex:170,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(0,0,0,0.45)",backdropFilter:"blur(6px)",padding:16}} onClick={e=>e.target===e.currentTarget&&setTop5(null)}>
+      ); })()}
+      {shareImg && (
+        <div style={{position:"fixed",inset:0,zIndex:170,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(0,0,0,0.45)",backdropFilter:"blur(6px)",padding:16}} onClick={e=>e.target===e.currentTarget&&setShareImg(null)}>
           <div className="fu" style={{background:"#fff",borderRadius:24,padding:20,width:"100%",maxWidth:360,boxShadow:"0 8px 40px rgba(0,0,0,0.18)"}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
-              <h2 style={{fontSize:18,fontWeight:800,margin:0}}>Tu top 5</h2>
-              <button onClick={()=>setTop5(null)} style={{padding:8,borderRadius:"50%",border:"none",background:"#f8fafc",cursor:"pointer",display:"flex"}}><X size={16} style={{color:"#94a3b8"}}/></button>
+              <h2 style={{fontSize:18,fontWeight:800,margin:0}}>Comparte tu voto</h2>
+              <button onClick={()=>setShareImg(null)} style={{padding:8,borderRadius:"50%",border:"none",background:"#f8fafc",cursor:"pointer",display:"flex"}}><X size={16} style={{color:"#94a3b8"}}/></button>
             </div>
-            <img src={top5.url} alt="Imagen de tu top 5" style={{width:"100%",aspectRatio:"9/16",objectFit:"cover",borderRadius:16,border:"1px solid #e2e8f0",display:"block",maxHeight:"58vh"}}/>
+            <img src={shareImg.url} alt={`Tu voto sobre ${shareImg.person.name}`} style={{width:"100%",aspectRatio:"9/16",objectFit:"cover",borderRadius:16,border:"1px solid #e2e8f0",display:"block",maxHeight:"58vh"}}/>
             <div style={{display:"flex",gap:10,marginTop:14}}>
-              <button onClick={shareTop5} style={{flex:1,padding:"12px 0",borderRadius:999,border:"none",background:"#2563eb",color:"#fff",fontWeight:700,fontSize:14,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}><Share2 size={15}/> Compartir</button>
-              <a href={top5.url} download="mi-top-5-peoplepick.png" style={{flex:1,padding:"12px 0",borderRadius:999,border:"1px solid #e2e8f0",color:"#09090b",fontWeight:700,fontSize:14,textDecoration:"none",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}><Download size={15}/> Descargar</a>
+              <button onClick={shareVote} style={{flex:1,padding:"12px 0",borderRadius:999,border:"none",background:"#2563eb",color:"#fff",fontWeight:700,fontSize:14,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}><Share2 size={15}/> Compartir</button>
+              <a href={shareImg.url} download={`voto-${shareImg.person.id}-peoplepick.png`} style={{flex:1,padding:"12px 0",borderRadius:999,border:"1px solid #e2e8f0",color:"#09090b",fontWeight:700,fontSize:14,textDecoration:"none",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}><Download size={15}/> Descargar</a>
             </div>
           </div>
         </div>
