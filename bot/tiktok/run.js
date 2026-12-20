@@ -206,9 +206,10 @@ async function main() {
     items.push(it);
     if (MODE === "borrador" || MODE === "activo") {
       const post = await postVideo({ mp4: readFileSync(new URL("video.mp4", it.dir)), caption: it.caption, draft: MODE === "borrador" });
-      console.log(`✓ Enviado a TikTok (${MODE === "borrador" ? "borrador en tu bandeja" : "publicado"}) · ${post._id || post.id || ""}`);
+      it.zernioId = post._id || post.id || null;
+      console.log(`✓ Enviado a TikTok (${MODE === "borrador" ? "borrador en tu bandeja" : "publicación directa"}) · ${it.zernioId || ""}`);
     }
-    state.posts.push({ date, key: it.key, kind: it.kind, niche: it.niche, people: it.people, mode: MODE });
+    state.posts.push({ date, key: it.key, kind: it.kind, niche: it.niche, people: it.people, mode: MODE, zernioId: it.zernioId || null });
     state.posts = state.posts.slice(-300);
   } else {
     console.log("· Nada que publicar en esta pasada");

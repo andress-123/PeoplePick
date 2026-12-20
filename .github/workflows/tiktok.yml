@@ -14,6 +14,9 @@ on:
       muestra:
         description: "true = vídeos de muestra para revisar el diseño"
         default: "false"
+      estado:
+        description: "true = solo diagnóstico de la cuenta de TikTok en Zernio"
+        default: "false"
 permissions:
   contents: write
 concurrency: { group: tiktok, cancel-in-progress: false }
@@ -26,9 +29,15 @@ jobs:
         with: { node-version: 20, cache: npm }
       - run: npm ci
       - run: sudo apt-get install -y -qq ffmpeg >/dev/null
-      - name: Crear el vídeo
+      - name: Diagnóstico de TikTok
+        if: github.event.inputs.estado == 'true'
         env:
-          TIKTOK_MODE: ${{ github.event_name == 'push' && 'simulacion' || github.event.inputs.modo || vars.TIKTOK_MODE || 'borrador' }}
+          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+        run: node bot/tiktok/estado.js
+      - name: Crear el vídeo
+        if: github.event.inputs.estado != 'true'
+        env:
+          TIKTOK_MODE: ${{ github.event_name == 'push' && 'simulacion' || github.event.inputs.modo || vars.TIKTOK_MODE || 'activo' }}
           SITE_URL: ${{ vars.SITE_URL }}
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
           ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}

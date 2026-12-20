@@ -3,7 +3,7 @@
 // o TIKTOK_MODE=activo (se publica directamente). La clave va en el secreto ZERNIO_API_KEY.
 const API = "https://zernio.com/api/v1";
 
-async function call(path, { method = "GET", body } = {}) {
+export async function call(path, { method = "GET", body } = {}) {
   const key = process.env.ZERNIO_API_KEY;
   if (!key) throw new Error("Falta el secreto ZERNIO_API_KEY");
   const r = await fetch(API + path, {
@@ -38,8 +38,21 @@ export async function upload(buffer, filename, contentType) {
 }
 
 /** Publica un vídeo. draft=true lo manda a tu bandeja de TikTok en vez de publicarlo. */
+async function privacyFor(accountId) {
+  try {
+    const info = await call(`/accounts/${accountId}/tiktok/creator-info?mediaType=video`);
+    const opts = info.privacy_level_options || info.privacyLevelOptions || info.data?.privacy_level_options || [];
+    if (opts.length && !opts.includes("PUBLIC_TO_EVERYONE")) {
+      console.log(`· TikTok no permite publicar en público con esta cuenta (opciones: ${opts.join(", ")})`);
+      return opts[0];
+    }
+  } catch (e) { console.log(`· No pude leer las opciones de la cuenta: ${e.message}`); }
+  return "PUBLIC_TO_EVERYONE";
+}
+
 export async function postVideo({ mp4, caption, draft }) {
   const accountId = await tiktokAccountId();
+  const privacy = draft ? "PUBLIC_TO_EVERYONE" : await privacyFor(accountId);
   const url = await upload(mp4, `peoplepick-${Date.now()}.mp4`, "video/mp4");
   const res = await call("/posts", {
     method: "POST",
@@ -48,7 +61,7 @@ export async function postVideo({ mp4, caption, draft }) {
       mediaItems: [{ type: "video", url }],
       platforms: [{ platform: "tiktok", accountId }],
       tiktokSettings: {
-        privacy_level: "PUBLIC_TO_EVERYONE",
+        privacy_level: privacy,
         allow_comment: true,
         allow_duet: true,
         allow_stitch: true,
@@ -60,5 +73,21 @@ export async function postVideo({ mp4, caption, draft }) {
       publishNow: true,
     },
   });
-  return res.post || res;
+  const post = res.post || res;
+  // Espera un poco y cuenta cómo ha ido en TikTok (el envío es asíncrono)
+  const id = post._id || post.id;
+  for (let i = 0; id && i < 12; i++) {
+    await new Promise(r => setTimeout(r, 15000));
+    const g = await call(`/posts/${id}`).catch(() => null);
+    const p = g?.post || g;
+    const t = (p?.platforms || []).find(x => x.platform === "tiktok");
+    const st = t?.status || p?.status;
+    if (["published", "failed", "partial", "sent", "draft_sent", "inbox"].some(k => String(st).includes(k)) || t?.errorMessage) {
+      console.log(`· Estado en TikTok: ${st}${t?.errorMessage ? ` · ${t.errorMessage}` : ""}${t?.platformPostUrl ? ` · ${t.platformPostUrl}` : ""}`);
+      if (String(st).includes("fail")) throw new Error(`TikTok rechazó el vídeo: ${t?.errorMessage || st}`);
+      break;
+    }
+    if (i === 11) console.log(`· Estado en TikTok tras 3 minutos: ${st}`);
+  }
+  return post;
 }
