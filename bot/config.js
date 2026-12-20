@@ -1,7 +1,7 @@
 // Ajustes del bot de X. Todo lo que quieras afinar está aquí.
 export const CONFIG = {
   // Dónde vive la web (sin barra final). Se puede cambiar con la variable SITE_URL.
-  siteUrl: process.env.SITE_URL || "https://people-pick-lsy9.vercel.app",
+  siteUrl: process.env.SITE_URL || "https://peoplepick.app",
   firebaseProjectId: process.env.FIREBASE_PROJECT_ID || "peoplepick-d8937",
 
   // Fuente de tendencias (gratis): Google Trends, España

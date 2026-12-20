@@ -7,7 +7,7 @@ Hazlo en este orden. Son unos 30 minutos la primera vez.
 ## 1. Firebase (votos reales, un voto por cuenta)
 
 1. **Firestore.** En [console.firebase.google.com](https://console.firebase.google.com) abre el proyecto `peoplepick-d8937` → *Firestore Database*. Si no existe, créala en modo producción, ubicación `eur3`.
-2. **Acceso.** *Authentication* → *Sign-in method* → activa **Anónimo** (para los 3 primeros votos sin cuenta) y **Google** (para seguir votando). En *Settings → Authorized domains* añade `people-pick-lsy9.vercel.app` (y tu dominio propio si lo tienes).
+2. **Acceso.** *Authentication* → *Sign-in method* → activa **Anónimo** (para los 3 primeros votos sin cuenta) y **Google** (para seguir votando). En *Settings → Authorized domains* añade `peoplepick.app` y `people-pick-lsy9.vercel.app`.
 3. **Reglas.** En la terminal, dentro del proyecto:
    ```bash
    npx firebase login
