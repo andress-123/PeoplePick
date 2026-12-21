@@ -545,7 +545,12 @@ export default function App() {
   const [loginOpen,     setLoginOpen]     = useState(false); // false | "limit" | "suggest"
   const [myCount,       setMyCount]       = useState(0);     // personas votadas por esta sesión
   const [toast,         setToast]         = useState("");
-  const people = useMemo(()=>withVotes([...BASE_PEOPLE, ...extra].filter(p=>!hidden[p.id]), SEED_VOTES, counts), [extra, hidden, counts]);
+  // Una persona añadida desde el panel que ya está en la base (mismo id o mismo nombre) no se repite
+  const people = useMemo(()=>{
+    const baseIds = new Set(BASE_PEOPLE.map(p=>p.id)), baseNames = new Set(BASE_PEOPLE.map(p=>slugify(p.name)));
+    const ex = extra.filter(p=>!baseIds.has(p.id) && !baseNames.has(slugify(p.name||"")));
+    return withVotes([...BASE_PEOPLE, ...ex].filter(p=>!hidden[p.id]), SEED_VOTES, counts);
+  }, [extra, hidden, counts]);
   const vkey = id => id;
   const initialFilters = useMemo(()=>filtersFromPath(typeof window!=="undefined"?window.location.pathname:"/", [...new Set(PEOPLE_DATA.map(p=>p.country))]),[]);
   const [votes,         setVotes]         = useState({});
