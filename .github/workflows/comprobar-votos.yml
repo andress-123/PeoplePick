@@ -1,0 +1,18 @@
+name: Comprobar votos
+# Cuadra los votos guardados con el marcador público. Solo totales en el registro.
+on:
+  workflow_dispatch:
+  push:
+    branches: [base-datos-v2]
+    paths: ["scripts/check-votes.mjs", ".github/workflows/comprobar-votos.yml"]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/check-votes.mjs
