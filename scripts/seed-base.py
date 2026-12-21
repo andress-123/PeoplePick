@@ -363,8 +363,9 @@ for p in people:
     if political(p):
         seed[p["id"]] = int(POLITICAL_BASE * SCALE)
 
-# Altas a mano con su valor fijo (foodies, dic. 2026): Peldanyos 1.º, Cero Estrellas 2.º, el resto detrás
-FIXED = {"peldanyos": 2387, "cero-estrellas": 2343, "mujerdebuenapasta": 2264, "comiendo-con-g": 1563, "cocituber": 2197}
+# Altas a mano con su valor fijo (foodies, dic. 2026): por debajo de las grandes figuras de la cocina
+# (último: Jordi Cruz) y, entre los foodies, Peldanyos 1.º y Cero Estrellas 2.º
+FIXED = {"peldanyos": 871, "cero-estrellas": 843, "mujerdebuenapasta": 823, "cocituber": 762, "cenando-con-pablo": 761, "comiendo-con-g": 612}
 seed.update({k: v for k, v in FIXED.items() if k in ids})
 
 seed = dict(sorted(seed.items(), key=lambda kv: -kv[1]))
