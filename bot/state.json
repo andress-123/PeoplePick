@@ -32,6 +32,21 @@
       "personId": "morad",
       "trend": "¿En qué puesto está?",
       "at": "2026-12-21T09:14:09.628Z"
+    },
+    {
+      "personId": "jannik-sinner",
+      "trend": "Famoso del día",
+      "at": "2026-12-21T12:49:41.678Z"
+    },
+    {
+      "personId": "joaquin-sabina",
+      "trend": "Famoso del día",
+      "at": "2026-12-21T12:49:42.778Z"
+    },
+    {
+      "personId": "stephen-hawking",
+      "trend": "Famoso del día",
+      "at": "2026-12-21T12:49:43.578Z"
     }
   ],
   "chatId": "6117047076"
