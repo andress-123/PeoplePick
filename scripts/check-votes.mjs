@@ -15,7 +15,10 @@ let up = 0, down = 0, zero = 0, bad = 0, last24 = 0;
 const now = Date.now();
 for (const d of votesSnap.docs) {
   const v = d.data();
-  if (d.id !== `${v.uid}_${v.personId}` || ![-1, 0, 1].includes(v.value)) bad++;
+  if (d.id !== `${v.uid}_${v.personId}` || ![-1, 0, 1].includes(v.value)) {
+    bad++;
+    console.log(`  · formato raro: id ${d.id === `${v.uid}_${v.personId}` ? "ok" : "distinto"}, valor ${JSON.stringify(v.value)}, campos ${Object.keys(v).sort().join(",")}`);
+  }
   sum[v.personId] = (sum[v.personId] || 0) + v.value;
   if (v.value) perUser[v.uid] = (perUser[v.uid] || 0) + 1;
   v.value > 0 ? up++ : v.value < 0 ? down++ : zero++;
