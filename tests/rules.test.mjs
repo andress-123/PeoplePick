@@ -134,8 +134,9 @@ test("solo un admin añade personas y lee sugerencias", async () => {
 const anon = uid => env.authenticatedContext(uid, { firebase: { sign_in_provider: "anonymous" } }).firestore();
 const google = uid => env.authenticatedContext(uid, { firebase: { sign_in_provider: "google.com" } }).firestore();
 
-test("sin cuenta se puede votar a 3 personas; la cuarta pide Google", async () => {
-  for (const p of ["rosalia", "quevedo", "aitana"]) await assertSucceeds(applyVote(anon("a1"), "a1", p, 0, 1));
+const TEN = ["rosalia", "quevedo", "aitana", "p-4", "p-5", "p-6", "p-7", "p-8", "p-9", "p-10"];
+test("sin cuenta se puede votar a 10 personas; la undécima pide Google", async () => {
+  for (const p of TEN) await assertSucceeds(applyVote(anon("a1"), "a1", p, 0, 1));
   await assertFails(applyVote(anon("a1"), "a1", "bad-bunny", 0, 1));
   // cambiar o quitar un voto ya hecho sigue permitido
   await assertSucceeds(applyVote(anon("a1"), "a1", "rosalia", 1, -1));

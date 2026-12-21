@@ -4,7 +4,7 @@ rules_version = '2';
 // PeoplePick — reglas de Firestore
 //
 // Un voto por cuenta y persona, sin servidor:
-//   · Los 3 primeros votos se pueden hacer sin cuenta (sesión anónima). Para más, Google.
+//   · Los 10 primeros votos se pueden hacer sin cuenta (sesión anónima). Para más, Google.
 //   · Cada voto es un documento /votes/{uid}_{personId} con value = 1 (sube) o -1 (baja).
 //     Solo puede existir uno por cuenta y persona porque el id lo fija la propia cuenta.
 //   · El marcador público vive en /stats/votes (un mapa counts[personId]).
@@ -29,7 +29,7 @@ service cloud.firestore {
 
     // Votos sin cuenta: una sesión anónima puede crear como máximo ANON_LIMIT votos.
     // Después hay que entrar con Google (la misma sesión se vincula y conserva sus votos).
-    function anonLimit()  { return 3; }
+    function anonLimit()  { return 10; }
     function isAnon()     { return request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'anonymous'; }
     function userPath()   { return /databases/$(database)/documents/users/$(request.auth.uid); }
     function nBefore()    { return exists(userPath()) ? get(userPath()).data.n : 0; }

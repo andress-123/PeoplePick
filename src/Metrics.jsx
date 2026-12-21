@@ -5,6 +5,7 @@ import { collection, getDocs, doc, getDoc, query, orderBy, limit, getCountFromSe
 import { onAuthStateChanged, signInWithPopup, signOut } from "firebase/auth";
 import { db, auth, googleProvider, firebaseReady } from "./firebase.js";
 import PEOPLE from "../data/people.json";
+import { ANON_LIMIT } from "./voteOps.js";
 
 const BLUE = "#2563eb", INK = "#09090b", MUTED = "#64748b", LINE = "#e5e9f0", UP = "#16a34a", DOWN = "#dc2626";
 const NAMES = Object.fromEntries(PEOPLE.map(p => [p.id, p.name.replace(/\s*\(.*?\)/g, "")]));
@@ -89,8 +90,8 @@ function compute(votes) {
   return {
     total: votes.length, up, down, voters: byUser.size,
     today: perDay.get(today) || 0, votersToday: votersPerDay.get(today)?.size || 0, newToday: newPerDay.get(today) || 0,
-    google: reach(4),                         // más de 3 votos = ha entrado con Google (sin cuenta el límite es 3)
-    funnel: [1, 2, 3, 4].map(n => ({ n, users: reach(n) })),
+    google: reach(ANON_LIMIT + 1),            // más votos que el límite sin cuenta = ha entrado con Google
+    funnel: [1, 3, ANON_LIMIT, ANON_LIMIT + 1].map(n => ({ n, users: reach(n) })),
     avg: byUser.size ? (votes.length / byUser.size).toFixed(1) : "0",
     votesDays: last30.map(d => ({ d, v: perDay.get(d) || 0 })),
     newDays: last30.map(d => ({ d, v: newPerDay.get(d) || 0 })),
@@ -173,11 +174,11 @@ export default function Metrics() {
       <div style={S.card}><h2 style={S.h2}>Votantes nuevos por día</h2><p style={S.note}>Personas que votan por primera vez. Es la mejor señal de si un vídeo trae gente.</p><DailyBars days={m.newDays} label="votantes nuevos" /></div>
 
       <div style={S.card}><h2 style={S.h2}>Hasta dónde llega la gente</h2>
-        <p style={S.note}>Sin cuenta se puede votar 3 veces; el 4.º voto pide Google. La caída entre el 3 y el 4 es la gente que se va al pedírselo.</p>
+        <p style={S.note}>Sin cuenta se puede votar {ANON_LIMIT} veces; el voto {ANON_LIMIT + 1} pide Google. La caída entre esas dos barras es la gente que se va al pedírselo.</p>
         {m.funnel.map(f => (
           <div key={f.n} style={{ margin: "12px 0" }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 5 }}>
-              <span style={{ fontWeight: 600 }}>{f.n === 4 ? "4 votos o más (con Google)" : `${f.n} voto${f.n > 1 ? "s" : ""} o más`}</span>
+              <span style={{ fontWeight: 600 }}>{f.n === ANON_LIMIT + 1 ? `${f.n} votos o más (con Google)` : `${f.n} voto${f.n > 1 ? "s" : ""} o más`}</span>
               <span><b>{fmt(f.users)}</b> <span style={{ color: MUTED }}>{pct(f.users, m.voters)}</span></span>
             </div>
             <div style={{ background: "#f1f5f9", borderRadius: 6, height: 14 }}>

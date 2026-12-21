@@ -3,7 +3,7 @@
 import { doc, writeBatch, serverTimestamp, increment, FieldPath } from "firebase/firestore";
 
 export const VALUE = { up: 1, down: -1 };
-export const ANON_LIMIT = 3; // igual que anonLimit() en firestore.rules
+export const ANON_LIMIT = 10; // igual que anonLimit() en firestore.rules
 
 /** Escribe de forma atómica el voto de `uid` sobre `pid` y mueve el marcador lo justo. */
 export function applyVote(db, uid, pid, current, next) {
