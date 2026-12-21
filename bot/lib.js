@@ -119,12 +119,12 @@ export async function fetchCounts() {
 
 // Puesto en su categoría fina (la misma que enseña la web), con los votos que ve la gente.
 // ranked = personas con .votes (withVotes). Nunca se enseñan cifras: solo el puesto.
-export function rankingFor(person, ranked) {
+export function rankingFor(person, ranked, country = ALL) {
   const cat = fineCat(person);
-  const list = rankPeople(ranked, { cat, country: ALL });
+  const list = rankPeople(ranked, { cat, country });
   const i = list.findIndex(p => p.id === person.id);
   if (i < 0) return { hasRank: false, catLabel: catLabel(cat) };
-  return { hasRank: true, catRank: list[i].rank, total: list.length, catLabel: catLabel(cat), cat, showCount: false };
+  return { hasRank: true, catRank: list[i].rank, total: list.length, catLabel: catLabel(cat), cat, showCount: false, country };
 }
 
 // ── 5. Textos del tuit ───────────────────────────────────────────────────────
@@ -189,4 +189,29 @@ export function composeTweet(person, trend, r, seed = 0, handle = null) {
 export function composeReply(person) {
   const url = `${CONFIG.siteUrl}/p/${person.id}?utm_source=x&utm_medium=social&utm_campaign=tendencias`;
   return { text: `¿Arriba o abajo? Vota a ${person.name.replace(/\s*\(.*?\)/g, "")} en un clic: ${url}`, url };
+}
+
+// ── Respuestas para hilos grandes de X sobre la persona ──────────────────────
+// Cortas, sin enlace (X castiga los enlaces en respuestas y parecería spam) y distintas entre sí.
+export function composeThreadReplies(person, r, trend = null) {
+  const name = person.name.replace(/\s*\(.*?\)/g, "");
+  const where = r.country && r.country !== "All" ? " en España" : "";
+  const pos = `${r.catRank}º de ${r.catLabel}${where}`;
+  const out = [
+    `Por si alguien se lo pregunta: en el ranking de PeoplePick, ${name} va ${pos}. ${r.catRank === 1 ? "¿Se lo merece?" : "¿Debería estar más arriba o más abajo?"}`,
+    `Dato: ${name} está ahora mismo en el puesto ${r.catRank} de ${r.catLabel}${where} en PeoplePick, el ranking que vota la gente.`,
+  ];
+  if (trend?.title) out.push(`Con todo esto de hoy, a ver cuánto le dura a ${name} el ${r.catRank}º puesto de ${r.catLabel}${where} en PeoplePick 👀`);
+  else out.push(`${name} ${r.catRank}º de ${r.catLabel}${where} en PeoplePick. Hay gente que lo pondría primero y gente que lo bajaría mucho. ¿Tú?`);
+  out.push(`${name} va ${pos} en peoplepick.app 👀 ${r.catRank === 1 ? "¿Lo mantienes arriba o lo bajas?" : "¿Lo subes o lo bajas?"}`);
+  return out.filter(t => t.length <= 270);
+}
+
+// Búsquedas de X con hilos grandes sobre la persona (populares y recientes)
+export function threadSearches(person) {
+  const q = person.name.replace(/\s*\(.*?\)/g, "");
+  return {
+    top: `https://x.com/search?q=${encodeURIComponent(`"${q}" min_faves:1000`)}&f=top`,
+    live: `https://x.com/search?q=${encodeURIComponent(`"${q}" min_faves:200`)}&f=live`,
+  };
 }

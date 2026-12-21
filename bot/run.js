@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { CONFIG } from "./config.js";
 import { fetchTrends, parseTrends, buildIndex, matchTrend, sensitiveHit, cooldownBlock, postsToday,
-  fetchCounts, rankingFor, composeTweet, composeReply, catEs, aboutRelative, mention } from "./lib.js";
+  fetchCounts, rankingFor, composeTweet, composeReply, catEs, aboutRelative, mention, composeThreadReplies, threadSearches } from "./lib.js";
 import { renderCard, fetchPhoto } from "./card.js";
 import { withVotes, mergeSeed, rankPeople, catLabel, countryName, pathForFilters, ALL } from "../src/ranking.js";
 import { isPolitical, pickDuel, pickWhere, NICHES } from "./tiktok/plan.js";
@@ -61,7 +61,7 @@ async function main() {
     if (budget <= 0) { discarded.push({ trend: trend.title, person: person.name, reason: "límite de publicaciones alcanzado" }); continue; }
     budget--;
 
-    const ranking = rankingFor(person, ranked);
+    const ranking = rankingFor(person, ranked, person.country === "Spain" ? "Spain" : ALL);
     const tweet = composeTweet(person, trend, ranking, state.posts.length + proposals.length, HANDLES[person.id]);
     const reply = composeReply(person);
     const photo = await fetchPhoto(person);
@@ -82,26 +82,16 @@ async function main() {
       reply: composeReply(person), png: await renderCard(person, ranking, photo), how: "demo", demo: true });
   }
 
-  // ── Ideas del día (sin tendencia): cara a cara y "¿en qué puesto está?", con menciones ──
+  // ── Famosos del día (sin tendencia): 3 de los más conocidos, rotando, para buscar sus hilos ──
   if (EVERGREEN) {
-    const today = new Date().toISOString().slice(0, 10);
-    const hist = { posts: state.posts.map(x => ({ date: x.at.slice(0, 10), people: [x.personId, x.other].filter(Boolean) })) };
-    const nm = id => mention(byId[id], HANDLES[id]);
-    const d = pickDuel(ranked, today, hist);
-    if (d) {
-      const [a, b] = [byId[d.a], byId[d.b]];
-      const where = d.country === ALL ? "del mundo" : `de ${countryName(d.country)}`;
-      const text = `${nm(d.a)} y ${nm(d.b)}, casi empatados en el ranking de ${catLabel(d.niche)} ${where} de PeoplePick. ¿Quién debería ir primero?`;
-      const ranking = rankingFor(a, ranked);
-      proposals.push({ person: a, other: b, trend: { title: "Cara a cara", traffic: "", news: [] }, ranking, how: "idea",
-        tweet: { text }, reply: composeReply(a), png: await renderCard(a, ranking, await fetchPhoto(a)) });
-    }
-    const w = pickWhere(ranked, today, { posts: [...hist.posts, ...(d ? [{ date: today, people: [d.a, d.b] }] : [])] });
-    if (w) {
-      const p = byId[w.target], ranking = rankingFor(p, ranked);
-      const text = `${nm(w.target)} está en el puesto ${w.rank} de ${catLabel(w.niche)} en España según la gente. ¿Muy alto o muy bajo?`;
-      proposals.push({ person: p, trend: { title: "¿En qué puesto está?", traffic: "", news: [] }, ranking, how: "idea",
-        tweet: { text }, reply: composeReply(p), png: await renderCard(p, ranking, await fetchPhoto(p)) });
+    const recent = new Set(state.posts.filter(x => Date.now() - Date.parse(x.at) < 7 * 864e5).map(x => x.personId));
+    const famous = rankPeople(ranked, { cat: ALL, country: ALL }).slice(0, 60).filter(p => !isPolitical(p) && !recent.has(p.id));
+    const day = Math.floor(Date.now() / 864e5);
+    const picks = [...Array(Math.min(3, famous.length))].map((_, i) => famous[(day * 7 + i * 13) % famous.length]).filter((p, i, a) => a.indexOf(p) === i);
+    for (const p of picks) {
+      const ranking = rankingFor(p, ranked, p.country === "Spain" ? "Spain" : ALL);
+      proposals.push({ person: p, trend: { title: "Famoso del día", traffic: "", news: [] }, ranking, how: "idea",
+        tweet: { text: composeThreadReplies(p, ranking)[0] }, reply: composeReply(p), png: await renderCard(p, ranking, await fetchPhoto(p)) });
     }
   }
 
@@ -127,12 +117,14 @@ async function main() {
     if (!chat) { log("· Escribe /start a tu bot de Telegram y vuelve a lanzar: aún no sé a qué chat mandar"); return; }
     state.chatId = String(chat);
     for (const p of real) {
-      const intent = `https://x.com/intent/post?text=${encodeURIComponent(p.tweet.text)}`;
-      const head = p.how === "idea" ? `💡 Idea del día · ${p.trend.title}` : `🔥 Tendencia: «${p.trend.title}»`;
+      const replies = p.ranking.hasRank ? composeThreadReplies(p.person, p.ranking, p.how === "idea" ? null : p.trend) : [];
+      if (!replies.length) continue;
+      const s = threadSearches(p.person);
+      const head = p.how === "idea" ? `⭐ ${p.person.name}` : `🔥 ${p.person.name} es tendencia: «${p.trend.title}»`;
       await telegramPhoto(token, chat, p.png,
-        `${head}\n\n${p.tweet.text}\n\n1) Guarda la imagen  2) Pulsa «Publicar en X» y adjúntala  3) Responde a tu tuit con el enlace de abajo`,
-        { inline_keyboard: [[{ text: "Publicar en X", url: intent }]] });
-      await telegramText(token, chat, p.reply.text);
+        `${head}\n\nBusca un hilo grande sobre ${p.person.name.replace(/\s*\(.*?\)/g, "")}, responde con una de las frases del siguiente mensaje (toca una para copiarla) y adjunta esta imagen si quieres. Como mucho 3 o 4 respuestas al día y nunca la misma frase dos veces.`,
+        { inline_keyboard: [[{ text: "Hilos más populares", url: s.top }], [{ text: "Hilos de ahora", url: s.live }]] });
+      await telegramText(token, chat, replies.map((t, i) => `${i + 1}. <code>${esc(t)}</code>`).join("\n\n"), "HTML");
       state.posts.push({ personId: p.person.id, other: p.other?.id, trend: p.trend.title, at: new Date().toISOString() });
     }
     state.posts = state.posts.filter(x => Date.now() - Date.parse(x.at) < 60 * 864e5);
@@ -172,9 +164,9 @@ async function telegramPhoto(token, chat, png, caption, markup) {
   const r = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, { method: "POST", body: fd });
   if (!r.ok) throw new Error(`Telegram sendPhoto ${r.status}: ${await r.text()}`);
 }
-async function telegramText(token, chat, text) {
+async function telegramText(token, chat, text, parseMode) {
   const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, { method: "POST",
-    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true }) });
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true, ...(parseMode ? { parse_mode: parseMode } : {}) }) });
   if (!r.ok) throw new Error(`Telegram sendMessage ${r.status}: ${await r.text()}`);
 }
 
