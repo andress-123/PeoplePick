@@ -4,7 +4,8 @@ name: Bot de tendencias
 on:
   schedule:
     - cron: "23 8-21 * * *"   # cada hora de 9:23 a 22:23 (invierno): tendencias de Google en España
-    - cron: "7 9 * * *"       # 10:07: ideas del día (cara a cara y "¿en qué puesto está?")
+    - cron: "7 9 * * *"       # 10:07: famosos del día (hilos grandes donde responder)
+    - cron: "37 11 * * *"     # 12:37: 5 menciones directas a famosos que pueden subir
   workflow_dispatch:
     inputs:
       modo:
@@ -14,7 +15,10 @@ on:
         description: "ids de personas para tarjetas de prueba (ej: rosalia,ibai-llanos)"
         default: ""
       ideas:
-        description: "true = ideas del día en vez de tendencias"
+        description: "true = famosos del día en vez de tendencias"
+        default: "false"
+      menciones:
+        description: "true = tuits de mención directa a famosos"
         default: "false"
 permissions:
   contents: write
@@ -37,7 +41,12 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           BOT_DEMO: ${{ github.event.inputs.demo || vars.BOT_DEMO }}
-        run: node bot/run.js ${{ (github.event.schedule == '7 9 * * *' || github.event.inputs.ideas == 'true') && '--ideas' || '' }}
+        run: |
+          if [ "${{ github.event.schedule }}" = "37 11 * * *" ] || [ "${{ github.event.inputs.menciones }}" = "true" ]; then
+            node bot/menciones.js
+          else
+            node bot/run.js ${{ (github.event.schedule == '7 9 * * *' || github.event.inputs.ideas == 'true') && '--ideas' || '' }}
+          fi
       - name: Publicar la previsualización en la rama bot-preview
         if: always()
         run: |
