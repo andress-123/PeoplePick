@@ -1683,5 +1683,6 @@
 {"id": "peldanyos", "name": "Peldanyos", "category": "Gastronomy", "country": "Spain", "sub": "Foodie · TikTok", "tags": ["foodie-es"], "noWiki": true},
 {"id": "cero-estrellas", "name": "Cero Estrellas", "category": "Gastronomy", "country": "Spain", "sub": "Reseñas gastronómicas · Madrid", "tags": ["foodie-es"], "noWiki": true},
 {"id": "mujerdebuenapasta", "name": "Mujerdebuenapasta", "category": "Gastronomy", "country": "Spain", "sub": "Recetas · TikTok", "tags": ["foodie-es"], "noWiki": true},
-{"id": "comiendo-con-g", "name": "Comiendo con G", "category": "Gastronomy", "country": "Spain", "sub": "Foodie · reseñas", "tags": ["foodie-es"], "noWiki": true}
+{"id": "comiendo-con-g", "name": "Comiendo con G", "category": "Gastronomy", "country": "Spain", "sub": "Foodie · reseñas", "tags": ["foodie-es"], "noWiki": true},
+{"id": "cocituber", "name": "Cocituber", "category": "Gastronomy", "country": "Spain", "sub": "Bares de barrio · TikTok", "tags": ["foodie-es"], "noWiki": true}
 ]
