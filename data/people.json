@@ -1679,5 +1679,9 @@
 {"id": "avicenna", "name": "Avicenna", "category": "Philosophy", "country": "Iran", "sub": "Philosopher & physician (980–1037)", "tags": ["historic"], "wiki": "Avicenna"},
 {"id": "swami-vivekananda", "name": "Swami Vivekananda", "category": "Religion", "country": "India", "sub": "Hindu monk (1863–1902)", "tags": ["religion", "historic"], "wiki": "Swami Vivekananda"},
 {"id": "billy-graham", "name": "Billy Graham", "category": "Religion", "country": "USA", "sub": "Evangelist (1918–2018)", "tags": ["religion", "historic"], "wiki": "Billy Graham"},
-{"id": "jacksepticeye", "name": "Jacksepticeye", "category": "Internet", "country": "Ireland", "sub": "YouTuber", "tags": ["youtuber"], "wiki": "Jacksepticeye"}
+{"id": "jacksepticeye", "name": "Jacksepticeye", "category": "Internet", "country": "Ireland", "sub": "YouTuber", "tags": ["youtuber"], "wiki": "Jacksepticeye"},
+{"id": "peldanyos", "name": "Peldanyos", "category": "Gastronomy", "country": "Spain", "sub": "Foodie · TikTok", "tags": ["foodie-es"], "noWiki": true},
+{"id": "cero-estrellas", "name": "Cero Estrellas", "category": "Gastronomy", "country": "Spain", "sub": "Reseñas gastronómicas · Madrid", "tags": ["foodie-es"], "noWiki": true},
+{"id": "mujerdebuenapasta", "name": "Mujerdebuenapasta", "category": "Gastronomy", "country": "Spain", "sub": "Recetas · TikTok", "tags": ["foodie-es"], "noWiki": true},
+{"id": "comiendo-con-g", "name": "Comiendo con G", "category": "Gastronomy", "country": "Spain", "sub": "Foodie · reseñas", "tags": ["foodie-es"], "noWiki": true}
 ]

@@ -363,6 +363,10 @@ for p in people:
     if political(p):
         seed[p["id"]] = int(POLITICAL_BASE * SCALE)
 
+# Altas a mano con su valor fijo (foodies, dic. 2026): Peldanyos 1.º, Cero Estrellas 2.º, el resto detrás
+FIXED = {"peldanyos": 2387, "cero-estrellas": 2343, "mujerdebuenapasta": 2264, "comiendo-con-g": 1563}
+seed.update({k: v for k, v in FIXED.items() if k in ids})
+
 seed = dict(sorted(seed.items(), key=lambda kv: -kv[1]))
 missing = [k for k in BASE if k not in ids]
 (ROOT / "data/seed.json").write_text(json.dumps(seed, ensure_ascii=False, indent=0) + "\n")
