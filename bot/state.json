@@ -82,6 +82,21 @@
       "personId": "kevin-durant",
       "trend": "kevin durant",
       "at": "2026-12-23T15:51:18.461Z"
+    },
+    {
+      "personId": "ilia-topuria",
+      "trend": "Famoso del día",
+      "at": "2026-12-23T16:28:48.451Z"
+    },
+    {
+      "personId": "rubius",
+      "trend": "Famoso del día",
+      "at": "2026-12-23T16:28:49.082Z"
+    },
+    {
+      "personId": "karlos-arguinano",
+      "trend": "Famoso del día",
+      "at": "2026-12-23T16:28:49.574Z"
     }
   ],
   "chatId": "6117047076"
