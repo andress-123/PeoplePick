@@ -77,6 +77,11 @@
       "personId": "michael-jordan",
       "trend": "Famoso del día",
       "at": "2026-12-22T16:38:27.190Z"
+    },
+    {
+      "personId": "kevin-durant",
+      "trend": "kevin durant",
+      "at": "2026-12-23T15:51:18.461Z"
     }
   ],
   "chatId": "6117047076"
