@@ -107,6 +107,21 @@
       "personId": "facundo-campazzo",
       "trend": "facundo campazzo",
       "at": "2026-12-24T15:44:54.842Z"
+    },
+    {
+      "personId": "penelope-cruz",
+      "trend": "Famoso del día",
+      "at": "2026-12-24T16:20:22.648Z"
+    },
+    {
+      "personId": "aitana-bonmati",
+      "trend": "Famoso del día",
+      "at": "2026-12-24T16:20:23.453Z"
+    },
+    {
+      "personId": "amancio-ortega",
+      "trend": "Famoso del día",
+      "at": "2026-12-24T16:20:24.258Z"
     }
   ],
   "chatId": "6117047076"
