@@ -127,6 +127,21 @@
       "personId": "enrique-iglesias",
       "trend": "enrique iglesias",
       "at": "2026-12-25T01:27:13.773Z"
+    },
+    {
+      "personId": "paco-de-lucia",
+      "trend": "Famoso del día",
+      "at": "2026-12-25T16:26:45.374Z"
+    },
+    {
+      "personId": "antoni-gaudi",
+      "trend": "Famoso del día",
+      "at": "2026-12-25T16:26:46.030Z"
+    },
+    {
+      "personId": "antonio-banderas",
+      "trend": "Famoso del día",
+      "at": "2026-12-25T16:26:46.566Z"
     }
   ],
   "chatId": "6117047076"
