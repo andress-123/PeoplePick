@@ -1,0 +1,23 @@
+{
+  "at": "2026-12-26T14:56:46.832Z",
+  "mode": "activo",
+  "trends": 10,
+  "proposals": [
+    {
+      "person": "Rafael Nadal",
+      "trend": "toni nadal",
+      "tweet": "Rafael Nadal (@RafaelNadal), tendencia: Toni Nadal: «Si tengo que llorar, procuro hacerlo discretamente. Antes la discreción era un valor y ahora tenemos…. En PeoplePick está en el número 1 de Tenis. ¿Es donde tiene que estar? #ToniNadal",
+      "reply": "¿Arriba o abajo? Vota a Rafael Nadal en un clic: https://peoplepick.app/p/rafael-nadal?utm_source=x&utm_medium=social&utm_campaign=tendencias",
+      "ranking": {
+        "hasRank": true,
+        "catRank": 1,
+        "total": 7,
+        "catLabel": "Tenis",
+        "cat": "tenis",
+        "showCount": false,
+        "country": "Spain"
+      }
+    }
+  ],
+  "discarded": []
+}
