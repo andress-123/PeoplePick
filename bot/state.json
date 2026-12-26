@@ -152,6 +152,21 @@
       "personId": "rafael-nadal",
       "trend": "toni nadal",
       "at": "2026-12-26T14:56:48.699Z"
+    },
+    {
+      "personId": "zinedine-zidane",
+      "trend": "Famoso del día",
+      "at": "2026-12-26T15:38:05.351Z"
+    },
+    {
+      "personId": "karol-g",
+      "trend": "Famoso del día",
+      "at": "2026-12-26T15:38:06.116Z"
+    },
+    {
+      "personId": "valentino-rossi",
+      "trend": "Famoso del día",
+      "at": "2026-12-26T15:38:06.748Z"
     }
   ],
   "chatId": "6117047076"
