@@ -172,6 +172,21 @@
       "personId": "ester-exposito",
       "trend": "ester exposito",
       "at": "2026-12-27T15:24:51.518Z"
+    },
+    {
+      "personId": "vincent-van-gogh",
+      "trend": "Famoso del día",
+      "at": "2026-12-27T16:00:36.699Z"
+    },
+    {
+      "personId": "fernando-alonso",
+      "trend": "Famoso del día",
+      "at": "2026-12-27T16:00:37.384Z"
+    },
+    {
+      "personId": "albert-einstein",
+      "trend": "Famoso del día",
+      "at": "2026-12-27T16:00:38.080Z"
     }
   ],
   "chatId": "6117047076"
