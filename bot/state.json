@@ -192,6 +192,21 @@
       "personId": "robert-de-niro",
       "trend": "robert de niro",
       "at": "2026-12-28T01:16:37.978Z"
+    },
+    {
+      "personId": "ronaldinho",
+      "trend": "Famoso del día",
+      "at": "2026-12-28T19:57:06.788Z"
+    },
+    {
+      "personId": "pablo-motos",
+      "trend": "Famoso del día",
+      "at": "2026-12-28T19:57:07.403Z"
+    },
+    {
+      "personId": "pedri",
+      "trend": "Famoso del día",
+      "at": "2026-12-28T19:57:08.020Z"
     }
   ],
   "chatId": "6117047076"
