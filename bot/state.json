@@ -212,6 +212,21 @@
       "personId": "zendaya",
       "trend": "zendaya",
       "at": "2026-12-29T16:36:41.588Z"
+    },
+    {
+      "personId": "camaron-de-la-isla",
+      "trend": "Famoso del día",
+      "at": "2026-12-29T17:06:24.850Z"
+    },
+    {
+      "personId": "illojuan",
+      "trend": "Famoso del día",
+      "at": "2026-12-29T17:06:25.698Z"
+    },
+    {
+      "personId": "alexia-putellas",
+      "trend": "Famoso del día",
+      "at": "2026-12-29T17:06:26.379Z"
     }
   ],
   "chatId": "6117047076"
