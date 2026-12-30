@@ -232,6 +232,21 @@
       "personId": "quentin-tarantino",
       "trend": "quentin tarantino",
       "at": "2026-12-30T16:14:36.949Z"
+    },
+    {
+      "personId": "david-broncano",
+      "trend": "Famoso del día",
+      "at": "2026-12-30T16:56:16.633Z"
+    },
+    {
+      "personId": "thegrefg",
+      "trend": "Famoso del día",
+      "at": "2026-12-30T16:56:17.475Z"
+    },
+    {
+      "personId": "marc-marquez",
+      "trend": "Famoso del día",
+      "at": "2026-12-30T16:56:18.183Z"
     }
   ],
   "chatId": "6117047076"
