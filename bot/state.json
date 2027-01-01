@@ -267,6 +267,11 @@
       "personId": "marie-curie",
       "trend": "Famoso del día",
       "at": "2026-12-31T17:06:13.724Z"
+    },
+    {
+      "personId": "bill-gates",
+      "trend": "bill gates ia",
+      "at": "2027-01-01T16:46:33.637Z"
     }
   ],
   "chatId": "6117047076"
