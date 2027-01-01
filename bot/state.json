@@ -272,6 +272,21 @@
       "personId": "bill-gates",
       "trend": "bill gates ia",
       "at": "2027-01-01T16:46:33.637Z"
+    },
+    {
+      "personId": "shakira",
+      "trend": "Famoso del día",
+      "at": "2027-01-01T17:16:20.528Z"
+    },
+    {
+      "personId": "leonardo-da-vinci",
+      "trend": "Famoso del día",
+      "at": "2027-01-01T17:16:21.789Z"
+    },
+    {
+      "personId": "antoni-gaudi",
+      "trend": "Famoso del día",
+      "at": "2027-01-01T17:16:22.698Z"
     }
   ],
   "chatId": "6117047076"
