@@ -1,0 +1,18 @@
+{
+  "at": "2027-01-01T22:47:10.413Z",
+  "mode": "activo",
+  "trends": 10,
+  "proposals": [],
+  "discarded": [
+    {
+      "trend": "harrison ford",
+      "person": "Harrison Ford",
+      "reason": "límite de publicaciones alcanzado"
+    },
+    {
+      "trend": "gran wyoming",
+      "person": "El Gran Wyoming",
+      "reason": "límite de publicaciones alcanzado"
+    }
+  ]
+}
